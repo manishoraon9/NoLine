@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Prisma
+prisma/.env
+
+# Logs
+*.log
+
+# System files
+.DS_Store
+
+.windsurf/
+.claude/
+.agents/
+.agents

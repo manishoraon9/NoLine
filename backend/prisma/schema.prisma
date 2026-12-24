@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// USER ROLES
+enum UserRole {
+  CUSTOMER
+  BUSINESS_OWNER
+}
+
+// QUEUE STATUS
+enum QueueStatus {
+  ACTIVE
+  PAUSED
+  CLOSED
+}
+
+// TICKET STATUS
+enum TicketStatus {
+  WAITING
+  SERVING
+  COMPLETED
+  CANCELLED
+  SKIPPED
+}
+
+// HOW CUSTOMER JOINED
+enum EntryMode {
+  REMOTE
+  WALK_IN
+}
+
+// DAYS OF THE WEEK
+enum DayOfWeek {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+// USER TABLE
+model User {
+  id       String   @id @default(uuid())
+  name     String
+  email    String   @unique
+  phone    String?  @unique
+  password String
+  role     UserRole @default(CUSTOMER)
+
+  ownedBusinesses Business[]
+  tickets         QueueTicket[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// BUSINESS TABLE
+model Business {
+  id                 String  @id @default(uuid())
+  ownerId            String
+  name               String
+  category           String
+  description        String?
+  address            String
+  city               String
+  latitude           Float?
+  longitude          Float?
+  contactNumber      String
+  averageServiceTime Int
+  imageUrl           String?
+  isActive           Boolean @default(true)
+
+  owner         User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  queue         Queue?
+  businessHours BusinessHours[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+  @@index([category])
+  @@index([city])
+}
+
+// QUEUE TABLE
+model Queue {
+  id              String      @id @default(uuid())
+  businessId      String      @unique
+  status          QueueStatus @default(CLOSED)
+  nextTokenNumber Int         @default(1)
+
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  tickets  QueueTicket[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// QUEUE TICKET TABLE
+model QueueTicket {
+  id           String       @id @default(uuid())
+  queueId      String
+  customerId   String?
+  customerName String?
+  tokenNumber  Int
+  status       TicketStatus @default(WAITING)
+  entryMode    EntryMode    @default(REMOTE)
+
+  estimatedWaitMinutes Int?
+  calledAt             DateTime?
+  completedAt          DateTime?
+
+  queue    Queue @relation(fields: [queueId], references: [id], onDelete: Cascade)
+  customer User? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([queueId, tokenNumber])
+  @@index([queueId, status])
+  @@index([customerId, status])
+}
+
+// BUSINESS OPERATING HOURS
+model BusinessHours {
+  id         String    @id @default(uuid())
+  businessId String
+  dayOfWeek  DayOfWeek
+  openTime   String
+  closeTime  String
+  isClosed   Boolean   @default(false)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, dayOfWeek])
+}
