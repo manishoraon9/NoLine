@@ -81,6 +81,7 @@ model Business {
   owner         User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   queue         Queue?
   businessHours BusinessHours[]
+  services      Service[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -88,6 +89,25 @@ model Business {
   @@index([name])
   @@index([category])
   @@index([city])
+}
+
+// BUSINESS SERVICES
+model Service {
+  id              String  @id @default(uuid())
+  businessId      String
+  name            String
+  description     String?
+  price           Decimal @db.Decimal(10, 2)
+  durationMinutes Int
+  isActive        Boolean @default(true)
+
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  tickets  QueueTicket[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, isActive])
 }
 
 // QUEUE TABLE
@@ -114,12 +134,20 @@ model QueueTicket {
   status       TicketStatus @default(WAITING)
   entryMode    EntryMode    @default(REMOTE)
 
+  // Selected service
+  serviceId String?
+
+  // Snapshot of service details when ticket was created
+  servicePrice           Decimal? @db.Decimal(10, 2)
+  serviceDurationMinutes Int?
+
   estimatedWaitMinutes Int?
   calledAt             DateTime?
   completedAt          DateTime?
 
-  queue    Queue @relation(fields: [queueId], references: [id], onDelete: Cascade)
-  customer User? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  queue    Queue    @relation(fields: [queueId], references: [id], onDelete: Cascade)
+  customer User?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  service  Service? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -127,6 +155,7 @@ model QueueTicket {
   @@unique([queueId, tokenNumber])
   @@index([queueId, status])
   @@index([customerId, status])
+  @@index([serviceId])
 }
 
 // BUSINESS OPERATING HOURS
@@ -141,4 +170,5 @@ model BusinessHours {
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
   @@unique([businessId, dayOfWeek])
+  @@index([businessId])
 }
