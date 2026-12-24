@@ -583,9 +583,8 @@ async function loadMyTickets() {
                         ${escapeHTML(ticket.estimatedWaitMinutes ?? "-")} minutes
                     </p>
 
-                    ${
-                        canCancel
-                        ? `
+                    ${canCancel
+                    ? `
                             <button
                                 class="btn btn-danger cancel-ticket-button"
                                 data-id="${escapeHTML(ticket.id)}"
@@ -593,8 +592,8 @@ async function loadMyTickets() {
                                 Cancel ticket
                             </button>
                         `
-                        : ""
-                    }
+                    : ""
+                }
                 </article>
             `;
         }).join("");
@@ -795,11 +794,10 @@ async function loadQueue() {
         const data = await get(
             `/queues/${encodeURIComponent(currentBusinessId)}/owner`
         );
-
         const result = unwrap(data);
         const queue = result.queue || result;
 
-        const tickets = queue.tickets || queue.entries || [];
+        const tickets = result.tickets || queue.tickets || queue.entries || [];
 
         document.getElementById("managedBusinessName").textContent =
             queue.business?.name || "Manage queue";
@@ -847,9 +845,8 @@ async function loadQueue() {
                     </div>
 
                     <div class="queue-actions">
-                        ${
-                            ticket.status === "WAITING"
-                            ? `
+                        ${ticket.status === "WAITING"
+                    ? `
                                 <button
                                     data-action="skip"
                                     data-id="${escapeHTML(ticket.id)}"
@@ -857,12 +854,11 @@ async function loadQueue() {
                                     Skip
                                 </button>
                             `
-                            : ""
-                        }
+                    : ""
+                }
 
-                        ${
-                            ["WAITING", "SERVING", "CALLED"].includes(ticket.status)
-                            ? `
+                        ${["WAITING", "SERVING", "CALLED"].includes(ticket.status)
+                    ? `
                                 <button
                                     data-action="complete"
                                     data-id="${escapeHTML(ticket.id)}"
@@ -870,8 +866,8 @@ async function loadQueue() {
                                     Complete
                                 </button>
                             `
-                            : ""
-                        }
+                    : ""
+                }
                     </div>
                 </div>
             `;
