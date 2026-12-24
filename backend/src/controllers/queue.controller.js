@@ -1,13 +1,15 @@
 
 const prisma = require("../config/prisma");
-const queueService = require("../services/queue.service");
-const asyncHandler = require("../utils/asyncHandler");
 const AppError = require("../utils/AppError");
-const { emitQueueUpdate } = require("../config/socket");
+const asyncHandler = require("../utils/asyncHandler");
+const queueService = require("../services/queue.service");
+const { notifyQueueUpdate } = require("../config/socket");
 
+// Send updated queue information to connected clients.
 const publishUpdate = async (businessId) => {
     const queue = await prisma.queue.findUnique({
-        where: { businessId }
+        where: { businessId },
+        select: { id: true }
     });
 
     if (!queue) return;
@@ -17,58 +19,88 @@ const publishUpdate = async (businessId) => {
         queue.id
     );
 
-    emitQueueUpdate(businessId, snapshot);
+    notifyQueueUpdate(businessId, snapshot);
 };
 
+// ========================================
+// CUSTOMER: JOIN QUEUE
+// ========================================
+
 const joinQueue = asyncHandler(async (req, res) => {
-    const { entryMode = "REMOTE" } = req.body;
+    const { businessId } = req.params;
+
+    const entryMode = req.body.entryMode || "REMOTE";
+    const serviceId = req.body.serviceId || null;
 
     if (!["REMOTE", "WALK_IN"].includes(entryMode)) {
-        throw new AppError("Invalid entry mode");
+        throw new AppError("Invalid queue entry mode.", 400);
     }
 
+    // Customers join remotely. Walk-ins are added by business owners.
     if (entryMode === "WALK_IN") {
-        throw new AppError("Use the owner's walk-in endpoint for walk-in customers");
+        throw new AppError(
+            "Walk-in tickets must be created by the business owner.",
+            400
+        );
     }
 
-    const result = await queueService.joinQueue(
-        req.params.businessId,
+    const ticket = await queueService.joinQueue(
+        businessId,
         req.user.id,
-        entryMode
+        entryMode,
+        serviceId
     );
 
-    await publishUpdate(result.businessId);
+    await publishUpdate(businessId);
 
     res.status(201).json({
         success: true,
-        message: "Successfully joined the queue",
-        ticket: result.ticket
+        message: "You have joined the queue.",
+        data: { ticket }
     });
 });
 
+// ========================================
+// PUBLIC: GET QUEUE STATUS
+// ========================================
+
 const getPublicQueue = asyncHandler(async (req, res) => {
-    const business = await prisma.business.findUnique({
-        where: { id: req.params.businessId },
-        include: { queue: true }
+    const queue = await prisma.queue.findUnique({
+        where: { businessId: req.params.businessId }
     });
 
-    if (!business || !business.queue) {
-        throw new AppError("Business or queue not found", 404);
+    if (!queue) {
+        throw new AppError("Queue not found.", 404);
     }
 
     const snapshot = await queueService.getQueueSnapshot(
         prisma,
-        business.queue.id
+        queue.id
     );
+
+    // Do not expose customer names or ticket details publicly.
+    const publicSnapshot = {
+        businessId: snapshot.businessId,
+        businessName: snapshot.businessName,
+        status: snapshot.status,
+        waitingCount: snapshot.waitingCount,
+        servingTicket: snapshot.servingTicket
+            ? {
+                tokenNumber: snapshot.servingTicket.tokenNumber,
+                status: snapshot.servingTicket.status
+            }
+            : null
+    };
 
     res.status(200).json({
         success: true,
-        queue: {
-            ...snapshot,
-            tickets: undefined
-        }
+        data: { queue: publicSnapshot }
     });
 });
+
+// ========================================
+// CUSTOMER: GET MY TICKETS
+// ========================================
 
 const getMyTickets = asyncHandler(async (req, res) => {
     const tickets = await prisma.queueTicket.findMany({
@@ -76,12 +108,14 @@ const getMyTickets = asyncHandler(async (req, res) => {
             customerId: req.user.id
         },
         include: {
+            service: true,
             queue: {
                 include: {
                     business: {
                         select: {
                             id: true,
                             name: true,
+                            category: true,
                             address: true,
                             city: true
                         }
@@ -92,12 +126,40 @@ const getMyTickets = asyncHandler(async (req, res) => {
         orderBy: { createdAt: "desc" }
     });
 
+    const formattedTickets = await Promise.all(
+        tickets.map(async ticket => {
+            if (
+                !["WAITING", "SERVING"].includes(ticket.status)
+            ) {
+                return {
+                    ...ticket,
+                    business: ticket.queue.business,
+                    position: null,
+                    estimatedWaitMinutes: 0
+                };
+            }
+
+            const details = await queueService.getCustomerTicket(
+                ticket.id,
+                req.user.id
+            );
+
+            return {
+                ...details,
+                business: ticket.queue.business
+            };
+        })
+    );
+
     res.status(200).json({
         success: true,
-        count: tickets.length,
-        tickets
+        data: { tickets: formattedTickets }
     });
 });
+
+// ========================================
+// CUSTOMER: GET SINGLE TICKET
+// ========================================
 
 const getMyTicket = asyncHandler(async (req, res) => {
     const ticket = await queueService.getCustomerTicket(
@@ -105,11 +167,19 @@ const getMyTicket = asyncHandler(async (req, res) => {
         req.user.id
     );
 
+    if (!ticket) {
+        throw new AppError("Ticket not found.", 404);
+    }
+
     res.status(200).json({
         success: true,
-        ticket
+        data: { ticket }
     });
 });
+
+// ========================================
+// CUSTOMER: CANCEL TICKET
+// ========================================
 
 const cancelTicket = asyncHandler(async (req, res) => {
     const ticket = await prisma.queueTicket.findFirst({
@@ -117,15 +187,17 @@ const cancelTicket = asyncHandler(async (req, res) => {
             id: req.params.ticketId,
             customerId: req.user.id
         },
-        include: { queue: true }
+        include: {
+            queue: true
+        }
     });
 
     if (!ticket) {
-        throw new AppError("Ticket not found", 404);
+        throw new AppError("Ticket not found.", 404);
     }
 
-    await queueService.cancelTicket(
-        req.params.ticketId,
+    const cancelledTicket = await queueService.cancelTicket(
+        ticket.id,
         req.user.id
     );
 
@@ -133,9 +205,14 @@ const cancelTicket = asyncHandler(async (req, res) => {
 
     res.status(200).json({
         success: true,
-        message: "Queue ticket cancelled"
+        message: "Ticket cancelled successfully.",
+        data: { ticket: cancelledTicket }
     });
 });
+
+// ========================================
+// OWNER: GET QUEUE
+// ========================================
 
 const getOwnerQueue = asyncHandler(async (req, res) => {
     const result = await queueService.getOwnerQueue(
@@ -145,57 +222,37 @@ const getOwnerQueue = asyncHandler(async (req, res) => {
 
     res.status(200).json({
         success: true,
-        ...result
+        data: result
     });
 });
 
-const openQueue = asyncHandler(async (req, res) => {
+// ========================================
+// OWNER: OPEN / PAUSE / CLOSE QUEUE
+// ========================================
+
+const updateQueueStatus = (status) => asyncHandler(async (req, res) => {
     const queue = await queueService.changeQueueStatus(
         req.params.businessId,
         req.user.id,
-        "ACTIVE"
+        status
     );
 
     await publishUpdate(req.params.businessId);
 
     res.status(200).json({
         success: true,
-        message: "Queue opened successfully",
-        queue
+        message: `Queue ${status.toLowerCase()} successfully.`,
+        data: { queue }
     });
 });
 
-const pauseQueue = asyncHandler(async (req, res) => {
-    const queue = await queueService.changeQueueStatus(
-        req.params.businessId,
-        req.user.id,
-        "PAUSED"
-    );
+const openQueue = updateQueueStatus("ACTIVE");
+const pauseQueue = updateQueueStatus("PAUSED");
+const closeQueue = updateQueueStatus("CLOSED");
 
-    await publishUpdate(req.params.businessId);
-
-    res.status(200).json({
-        success: true,
-        message: "Queue paused",
-        queue
-    });
-});
-
-const closeQueue = asyncHandler(async (req, res) => {
-    const queue = await queueService.changeQueueStatus(
-        req.params.businessId,
-        req.user.id,
-        "CLOSED"
-    );
-
-    await publishUpdate(req.params.businessId);
-
-    res.status(200).json({
-        success: true,
-        message: "Queue closed",
-        queue
-    });
-});
+// ========================================
+// OWNER: CALL NEXT CUSTOMER
+// ========================================
 
 const callNext = asyncHandler(async (req, res) => {
     const ticket = await queueService.callNext(
@@ -207,65 +264,100 @@ const callNext = asyncHandler(async (req, res) => {
 
     res.status(200).json({
         success: true,
-        message: "Next customer called",
-        ticket
+        message: ticket
+            ? "Next customer called."
+            : "There are no waiting customers.",
+        data: { ticket }
     });
 });
 
+// ========================================
+// OWNER: COMPLETE TICKET
+// ========================================
+
 const completeTicket = asyncHandler(async (req, res) => {
-    const ticket = await queueService.finishTicket(
-        req.params.ticketId,
+    const ticket = await prisma.queueTicket.findUnique({
+        where: { id: req.params.ticketId },
+        include: {
+            queue: true
+        }
+    });
+
+    if (!ticket) {
+        throw new AppError("Ticket not found.", 404);
+    }
+
+    const completedTicket = await queueService.finishTicket(
+        ticket.id,
         req.user.id,
         "COMPLETED"
     );
 
-    const queue = await prisma.queue.findUnique({
-        where: { id: ticket.queueId }
-    });
-
-    await publishUpdate(queue.businessId);
+    await publishUpdate(ticket.queue.businessId);
 
     res.status(200).json({
         success: true,
-        message: "Customer service completed",
-        ticket
+        message: "Ticket completed.",
+        data: { ticket: completedTicket }
     });
 });
 
+// ========================================
+// OWNER: SKIP TICKET
+// ========================================
+
 const skipTicket = asyncHandler(async (req, res) => {
-    const ticket = await queueService.finishTicket(
-        req.params.ticketId,
+    const ticket = await prisma.queueTicket.findUnique({
+        where: { id: req.params.ticketId },
+        include: {
+            queue: true
+        }
+    });
+
+    if (!ticket) {
+        throw new AppError("Ticket not found.", 404);
+    }
+
+    const skippedTicket = await queueService.finishTicket(
+        ticket.id,
         req.user.id,
         "SKIPPED"
     );
 
-    const queue = await prisma.queue.findUnique({
-        where: { id: ticket.queueId }
-    });
-
-    await publishUpdate(queue.businessId);
+    await publishUpdate(ticket.queue.businessId);
 
     res.status(200).json({
         success: true,
-        message: "Customer skipped",
-        ticket
+        message: "Ticket skipped.",
+        data: { ticket: skippedTicket }
     });
 });
 
+// ========================================
+// OWNER: ADD WALK-IN CUSTOMER
+// ========================================
+
 const addWalkIn = asyncHandler(async (req, res) => {
-    const result = await queueService.addWalkIn(
+    const customerName = String(
+        req.body.customerName || ""
+    ).trim();
+
+    if (!customerName) {
+        throw new AppError("Customer name is required.", 400);
+    }
+
+    const ticket = await queueService.addWalkIn(
         req.params.businessId,
         req.user.id,
-        req.body.customerName
+        customerName
     );
 
-    await publishUpdate(result.businessId);
+    await publishUpdate(req.params.businessId);
 
     res.status(201).json({
         success: true,
-        message: "Walk-in customer added",
-        ticket: result.ticket,
-        customerName: result.customerName
+        message: "Walk-in customer added.",
+        data: { ticket }
     });
 });
 

@@ -6,6 +6,8 @@ const authRoutes = require("./routes/auth.routes");
 const businessRoutes = require("./routes/business.routes");
 const queueRoutes = require("./routes/queue.routes");
 
+
+
 const errorHandler = require("./middleware/error.middleware");
 
 const app = express();
