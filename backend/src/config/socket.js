@@ -12,42 +12,33 @@ const initializeSocket = (server) => {
     });
 
     io.on("connection", (socket) => {
-        console.log("Socket connected:", socket.id);
+        console.log("Client connected:", socket.id);
 
         socket.on("join-business-room", (businessId) => {
-            if (typeof businessId === "string" && businessId.length <= 100) {
-                socket.join(`business:${businessId}`);
-            }
-        });
+            if (!businessId) return;
 
-        socket.on("leave-business-room", (businessId) => {
-            if (typeof businessId === "string") {
-                socket.leave(`business:${businessId}`);
-            }
+            socket.join(`business-${businessId}`);
+            console.log(`Socket ${socket.id} joined business ${businessId}`);
         });
 
         socket.on("disconnect", () => {
-            console.log("Socket disconnected:", socket.id);
+            console.log("Client disconnected:", socket.id);
         });
     });
 
     return io;
 };
 
-const getIO = () => {
+const notifyQueueUpdate = (businessId, data) => {
     if (!io) {
-        throw new Error("Socket.IO has not been initialized");
+        console.warn("Socket.IO has not been initialized yet.");
+        return;
     }
 
-    return io;
-};
-
-const emitQueueUpdate = (businessId, data) => {
-    getIO().to(`business:${businessId}`).emit("queue-updated", data);
+    io.to(`business-${businessId}`).emit("queue-updated", data);
 };
 
 module.exports = {
     initializeSocket,
-    getIO,
-    emitQueueUpdate
+    notifyQueueUpdate
 };
