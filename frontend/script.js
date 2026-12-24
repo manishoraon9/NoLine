@@ -694,8 +694,8 @@ function renderBusinessDetails(business, queue = {}) {
                         ${escapeHTML(service.durationMinutes)} minutes
                     </small>
                     ${service.description
-                        ? `<small>${escapeHTML(service.description)}</small>`
-                        : ""}
+                ? `<small>${escapeHTML(service.description)}</small>`
+                : ""}
                 </span>
             </label>
         `).join("")
@@ -749,8 +749,8 @@ function renderBusinessDetails(business, queue = {}) {
                 <div class="detail-stat">
                     <span>Currently serving</span>
                     <strong>${escapeHTML(queueData.servingTicket?.tokenNumber
-                        ? `Token #${queueData.servingTicket.tokenNumber}`
-                        : "Not available")}</strong>
+        ? `Token #${queueData.servingTicket.tokenNumber}`
+        : "Not available")}</strong>
                 </div>
             </article>
 
@@ -776,8 +776,8 @@ function renderBusinessDetails(business, queue = {}) {
             </button>
 
             ${!customerCanJoin
-                ? `<p class="muted" style="margin-top:10px">You can browse business details without logging in. Customer login is required to join a queue.</p>`
-                : ""}
+            ? `<p class="muted" style="margin-top:10px">You can browse business details without logging in. Customer login is required to join a queue.</p>`
+            : ""}
         </article>
     `;
 
@@ -866,56 +866,135 @@ document.addEventListener("click", async event => {
 // CUSTOMER TICKETS
 // ========================================
 
+
 async function loadMyTickets() {
     const container = document.getElementById("myTickets");
-
     if (!container) return;
 
     try {
-        const data = await get("/queues/my-tickets");
-        const tickets = getArray(data, "tickets");
+        const response = await api("/queues/my-tickets");
+        const result = unwrap(response);
+
+        const tickets = Array.isArray(result)
+            ? result
+            : result.tickets ||
+            result.myTickets ||
+            result.data?.tickets ||
+            [];
 
         if (!tickets.length) {
-            container.innerHTML = "<p class='muted'>You haven't joined any queues yet.</p>";
+            container.innerHTML = `
+                <div class="empty-state">
+                    <h3>No active tickets yet</h3>
+                    <p>Join a business queue to see your ticket here.</p>
+                </div>
+            `;
             return;
         }
 
-        container.innerHTML = tickets.map(ticket => {
-            const status = normalizeStatus(ticket.status);
+        const activeTickets = tickets.filter(ticket =>
+            ["WAITING", "SERVING"].includes(ticket.status)
+        );
 
+        const previousTickets = tickets.filter(ticket =>
+            !["WAITING", "SERVING"].includes(ticket.status)
+        );
+
+        const renderTicket = ticket => {
             const businessName =
                 ticket.business?.name ||
                 ticket.queue?.business?.name ||
                 "Business";
 
-            const serviceName = ticket.service?.name || "General queue";
+            const status = ticket.status || "WAITING";
+
+            const statusLabel = {
+                WAITING: "Waiting",
+                SERVING: "Your turn",
+                COMPLETED: "Completed",
+                CANCELLED: "Cancelled",
+                SKIPPED: "Skipped"
+            }[status] || status;
+
             const canCancel = status === "WAITING";
 
             return `
-                <article class="ticket-card">
-                    <p>${escapeHTML(businessName)}</p>
-                    <div class="ticket-number">#${escapeHTML(ticket.tokenNumber ?? "-")}</div>
-                    <p>Service: ${escapeHTML(serviceName)}</p>
-                    <p>Status: <strong>${escapeHTML(status)}</strong></p>
-                    <p>Position: ${escapeHTML(ticket.position ?? "-")}</p>
-                    <p>Estimated wait: ${escapeHTML(ticket.estimatedWaitMinutes ?? "-")} minutes</p>
+                <article class="ticket-card ${status === "SERVING" ? "ticket-active" : ""}">
+                    <div class="ticket-card-header">
+                        <div>
+                            <span class="eyebrow">QUEUE TICKET</span>
+                            <h3>${escapeHTML(businessName)}</h3>
+                        </div>
+                        <span class="ticket-status status-${status.toLowerCase()}">
+                            ${statusLabel}
+                        </span>
+                    </div>
 
-                    ${canCancel ? `
-                        <button
-                            class="btn btn-danger cancel-ticket-button"
-                            data-id="${escapeHTML(ticket.id)}"
-                        >
-                            Cancel ticket
-                        </button>
-                    ` : ""}
+                    <div class="ticket-number">
+                        <span>Your token</span>
+                        <strong>#${escapeHTML(String(ticket.tokenNumber ?? "--"))}</strong>
+                    </div>
+
+                    <div class="ticket-details">
+                        <div>
+                            <span>Queue position</span>
+                            <strong>${ticket.position ?? (status === "SERVING" ? "Now serving" : "--")}</strong>
+                        </div>
+                        <div>
+                            <span>Estimated wait</span>
+                            <strong>${ticket.estimatedWaitMinutes ?? 0} min</strong>
+                        </div>
+                    </div>
+
+                    ${canCancel
+                    ? `<button class="btn btn-outline full-width"
+                                data-cancel-ticket="${escapeHTML(ticket.id)}">
+                                Cancel ticket
+                               </button>`
+                    : ""
+                }
                 </article>
             `;
-        }).join("");
+        };
+
+        container.innerHTML = `
+            ${activeTickets.length
+                ? `
+                        <div class="ticket-section full-span">
+                            <h3>Active tickets</h3>
+                            <div class="ticket-grid">
+                                ${activeTickets.map(renderTicket).join("")}
+                            </div>
+                        </div>
+                    `
+                : ""
+            }
+
+            ${previousTickets.length
+                ? `
+                        <div class="ticket-section full-span">
+                            <h3>Previous tickets</h3>
+                            <div class="ticket-grid">
+                                ${previousTickets.map(renderTicket).join("")}
+                            </div>
+                        </div>
+                    `
+                : ""
+            }
+        `;
 
     } catch (error) {
-        container.innerHTML = `<p>${escapeHTML(error.message)}</p>`;
+        console.error("Loading customer tickets failed:", error);
+
+        container.innerHTML = `
+            <div class="empty-state">
+                <h3>Unable to load your tickets</h3>
+                <p>${escapeHTML(error.message || "Please try again.")}</p>
+            </div>
+        `;
     }
 }
+
 
 document.getElementById("myTickets")?.addEventListener(
     "click",
