@@ -21,9 +21,8 @@ const {
 
 // Public routes
 router.get("/", getBusinesses);
-router.get("/:id", getBusinessById);
 
-// Owner business routes
+// IMPORTANT: Keep /mine BEFORE /:id
 router.get(
     "/mine",
     protect,
@@ -31,6 +30,10 @@ router.get(
     getMyBusinesses
 );
 
+// Business details
+router.get("/:id", getBusinessById);
+
+// Create business
 router.post(
     "/",
     protect,
@@ -38,6 +41,7 @@ router.post(
     createBusiness
 );
 
+// Update business
 router.patch(
     "/:id",
     protect,
@@ -45,6 +49,7 @@ router.patch(
     updateBusiness
 );
 
+// Delete business
 router.delete(
     "/:id",
     protect,
@@ -52,7 +57,7 @@ router.delete(
     deleteBusiness
 );
 
-// Owner service-management routes
+// Service management
 router.post(
     "/:id/services",
     protect,
