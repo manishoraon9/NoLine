@@ -867,129 +867,248 @@ document.addEventListener("click", async event => {
 // ========================================
 
 
+
 async function loadMyTickets() {
     const container = document.getElementById("myTickets");
     if (!container) return;
 
-    try {
-        const response = await api("/queues/my-tickets");
-        const result = unwrap(response);
+    container.innerHTML =
+        '<p class="ticket-loading">Loading your tickets...</p>';
 
-        const tickets = Array.isArray(result)
-            ? result
-            : result.tickets ||
-            result.myTickets ||
-            result.data?.tickets ||
-            [];
+    try {
+        const response = await get("/queues/my-tickets");
+
+        // Extract tickets from the API response.
+        const tickets = getArray(response, "tickets");
 
         if (!tickets.length) {
             container.innerHTML = `
-                <div class="empty-state">
-                    <h3>No active tickets yet</h3>
-                    <p>Join a business queue to see your ticket here.</p>
+                <div class="ticket-empty">
+                    <div class="ticket-empty-icon">🎫</div>
+                    <h3>No queue tickets yet</h3>
+                    <p>Join a business queue and your ticket will appear here.</p>
                 </div>
             `;
             return;
         }
 
-        const activeTickets = tickets.filter(ticket =>
-            ["WAITING", "SERVING"].includes(ticket.status)
+        // Normalize nested ticket responses.
+        const normalizedTickets = tickets.map(item => {
+            const nested = item.ticket || {};
+
+            return {
+                ...item,
+                ...nested,
+
+                business: nested.business || item.business,
+                queue: nested.queue || item.queue,
+                service: nested.service || item.service,
+
+                position: nested.position ?? item.position,
+                estimatedWaitMinutes:
+                    nested.estimatedWaitMinutes ??
+                    item.estimatedWaitMinutes,
+
+                id: nested.id || item.id,
+                status: nested.status || item.status,
+                tokenNumber: nested.tokenNumber ?? item.tokenNumber
+            };
+        });
+
+        const activeStatuses = ["WAITING", "SERVING"];
+
+        const activeTickets = normalizedTickets.filter(ticket =>
+            activeStatuses.includes(normalizeStatus(ticket.status))
         );
 
-        const previousTickets = tickets.filter(ticket =>
-            !["WAITING", "SERVING"].includes(ticket.status)
+        const previousTickets = normalizedTickets.filter(ticket =>
+            !activeStatuses.includes(normalizeStatus(ticket.status))
         );
 
-        const renderTicket = ticket => {
+        function formatToken(value) {
+            if (value === undefined || value === null || value === "") {
+                return "—";
+            }
+
+            return String(value).padStart(3, "0");
+        }
+
+        function renderTicket(ticket, isActive) {
+            const status = normalizeStatus(ticket.status);
+
             const businessName =
                 ticket.business?.name ||
                 ticket.queue?.business?.name ||
+                ticket.queue?.name ||
                 "Business";
 
-            const status = ticket.status || "WAITING";
+            const token = formatToken(ticket.tokenNumber);
 
-            const statusLabel = {
-                WAITING: "Waiting",
-                SERVING: "Your turn",
-                COMPLETED: "Completed",
-                CANCELLED: "Cancelled",
-                SKIPPED: "Skipped"
-            }[status] || status;
+            const position = ticket.position;
 
-            const canCancel = status === "WAITING";
+            const wait = ticket.estimatedWaitMinutes;
+
+            const serviceName = ticket.service?.name;
+
+            const ticketId = ticket.id;
 
             return `
-                <article class="ticket-card ${status === "SERVING" ? "ticket-active" : ""}">
-                    <div class="ticket-card-header">
-                        <div>
-                            <span class="eyebrow">QUEUE TICKET</span>
-                            <h3>${escapeHTML(businessName)}</h3>
-                        </div>
-                        <span class="ticket-status status-${status.toLowerCase()}">
-                            ${statusLabel}
+                <article class="ticket-card ${
+                    isActive ? "ticket-active" : "ticket-history"
+                }">
+
+                    <div class="ticket-card-topline">
+                        <span class="ticket-business-label">
+                            ${isActive ? "YOUR ACTIVE TICKET" : "PREVIOUS TICKET"}
+                        </span>
+
+                        <span class="ticket-status status-${escapeHTML(status.toLowerCase())}">
+                            ${escapeHTML(status)}
                         </span>
                     </div>
 
-                    <div class="ticket-number">
-                        <span>Your token</span>
-                        <strong>#${escapeHTML(String(ticket.tokenNumber ?? "--"))}</strong>
+                    <h3 class="ticket-business-name">
+                        ${escapeHTML(businessName)}
+                    </h3>
+
+                    <div class="ticket-token-block">
+                        <span class="ticket-token-caption">
+                            YOUR TOKEN NUMBER
+                        </span>
+
+                        <strong class="ticket-number">
+                            #${escapeHTML(token)}
+                        </strong>
                     </div>
 
-                    <div class="ticket-details">
-                        <div>
+                    <div class="ticket-info-grid">
+
+                        <div class="ticket-info-item">
                             <span>Queue position</span>
-                            <strong>${ticket.position ?? (status === "SERVING" ? "Now serving" : "--")}</strong>
+                            <strong>
+                                ${
+                                    position !== undefined && position !== null
+                                        ? `#${escapeHTML(position)}`
+                                        : status === "SERVING"
+                                            ? "Now serving"
+                                            : "—"
+                                }
+                            </strong>
                         </div>
-                        <div>
+
+                        <div class="ticket-info-item">
                             <span>Estimated wait</span>
-                            <strong>${ticket.estimatedWaitMinutes ?? 0} min</strong>
+                            <strong>
+                                ${
+                                    wait !== undefined && wait !== null
+                                        ? `${escapeHTML(wait)} min`
+                                        : "—"
+                                }
+                            </strong>
                         </div>
+
                     </div>
 
-                    ${canCancel
-                    ? `<button class="btn btn-outline full-width"
-                                data-cancel-ticket="${escapeHTML(ticket.id)}">
-                                Cancel ticket
-                               </button>`
-                    : ""
-                }
+                    ${
+                        serviceName
+                            ? `
+                                <p class="ticket-service">
+                                    Service: ${escapeHTML(serviceName)}
+                                </p>
+                            `
+                            : ""
+                    }
+
+                    ${
+                        isActive && status === "WAITING" && ticketId
+                            ? `
+                                <button
+                                    type="button"
+                                    class="btn btn-danger cancel-ticket-button"
+                                    data-id="${escapeHTML(ticketId)}"
+                                >
+                                    Cancel ticket
+                                </button>
+                            `
+                            : ""
+                    }
+
                 </article>
             `;
-        };
+        }
 
         container.innerHTML = `
-            ${activeTickets.length
-                ? `
-                        <div class="ticket-section full-span">
-                            <h3>Active tickets</h3>
-                            <div class="ticket-grid">
-                                ${activeTickets.map(renderTicket).join("")}
-                            </div>
-                        </div>
-                    `
-                : ""
-            }
 
-            ${previousTickets.length
-                ? `
-                        <div class="ticket-section full-span">
-                            <h3>Previous tickets</h3>
+            <section class="ticket-section">
+
+                <div class="ticket-section-heading">
+                    <div>
+                        <span class="eyebrow">IN PROGRESS</span>
+                        <h3>Active tickets</h3>
+                    </div>
+
+                    <span class="ticket-count">
+                        ${activeTickets.length}
+                    </span>
+                </div>
+
+                ${
+                    activeTickets.length
+                        ? `
                             <div class="ticket-grid">
-                                ${previousTickets.map(renderTicket).join("")}
+                                ${activeTickets
+                                    .map(ticket => renderTicket(ticket, true))
+                                    .join("")}
                             </div>
-                        </div>
-                    `
-                : ""
-            }
+                        `
+                        : `
+                            <div class="ticket-empty compact">
+                                <p>You don't have an active ticket right now.</p>
+                            </div>
+                        `
+                }
+
+            </section>
+
+            <section class="ticket-section">
+
+                <div class="ticket-section-heading">
+                    <div>
+                        <span class="eyebrow">YOUR ACTIVITY</span>
+                        <h3>Previous tickets</h3>
+                    </div>
+
+                    <span class="ticket-count">
+                        ${previousTickets.length}
+                    </span>
+                </div>
+
+                ${
+                    previousTickets.length
+                        ? `
+                            <div class="ticket-grid">
+                                ${previousTickets
+                                    .map(ticket => renderTicket(ticket, false))
+                                    .join("")}
+                            </div>
+                        `
+                        : `
+                            <div class="ticket-empty compact">
+                                <p>Your completed or cancelled tickets will appear here.</p>
+                            </div>
+                        `
+                }
+
+            </section>
         `;
 
     } catch (error) {
-        console.error("Loading customer tickets failed:", error);
+        console.error("Error loading customer tickets:", error);
 
         container.innerHTML = `
-            <div class="empty-state">
-                <h3>Unable to load your tickets</h3>
-                <p>${escapeHTML(error.message || "Please try again.")}</p>
+            <div class="ticket-empty">
+                <h3>Couldn't load tickets</h3>
+                <p>${escapeHTML(error.message)}</p>
             </div>
         `;
     }
