@@ -1,396 +1,358 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f6f7f4">
-    <meta name="description" content="NoLine helps customers join queues remotely and helps businesses manage service lines.">
-    <title>NoLine | Skip the Wait</title>
+    <meta name="theme-color" content="#172126">
+    <title>NoLine | Skip the wait</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
-    <link rel="icon" type="image/svg+xml" href="favicon.svg">
 </head>
 <body>
 
-    <!-- NAVBAR -->
-    <nav class="navbar">
-        <a href="#" class="logo" data-page="home" aria-label="NoLine home">
-            <svg class="logo-icon" viewBox="0 0 40 40" aria-hidden="true">
-                <rect width="40" height="40" rx="11" fill="#172126"/>
-                <path d="M11 13H29M11 20H24M11 27H19"
-                      stroke="#FFFFFF"
-                      stroke-width="3"
-                      stroke-linecap="round"/>
-                <circle cx="28" cy="27" r="3.5" fill="#4D8BFF"/>
-            </svg>
-            <span class="logo-word">No<span>Line</span></span>
-        </a>
+<header class="navbar">
+    <a class="logo" href="#" data-page="home">
+        <span class="logo-mark">N</span>
+        <span>NoLine</span>
+    </a>
 
-        <div class="nav-links" id="navLinks">
-            <a href="#how" id="howLink">How it works</a>
-            <button class="nav-link" data-page="customer-login">Customer Login</button>
-            <button class="btn btn-small" data-page="owner-login">Business Login</button>
-        </div>
-
-        <button class="mobile-menu" id="mobileMenu" type="button" aria-label="Toggle navigation" aria-controls="navLinks">☰</button>
+    <nav class="nav-links" id="navLinks">
+        <a href="#discover" data-page="home" data-scroll="discover">Explore</a>
+        <a href="#how" data-page="home" data-scroll="how">How it works</a>
+        <a href="#" data-page="customer-dashboard" class="customer-nav-link">My tickets</a>
+        <a href="#" data-page="owner-dashboard" class="owner-nav-link">Owner dashboard</a>
+        <a href="#" data-page="customer-login" class="guest-nav-link">Customer login</a>
+        <a href="#" data-page="owner-login" class="guest-nav-link">Business login</a>
+        <button class="btn btn-small logout-button auth-nav-link" type="button">Log out</button>
     </nav>
 
-    <!-- LANDING PAGE -->
-    <main id="homePage" class="page active">
+    <button class="mobile-menu" id="mobileMenu" aria-label="Toggle navigation">☰</button>
+</header>
 
+<main>
+    <!-- HOME / DISCOVERY -->
+    <section class="page active" id="homePage">
         <section class="hero">
             <div class="hero-content">
-                <span class="eyebrow">A BETTER WAY TO WAIT</span>
-
-                <h1>The line moves.<br><span>Your day doesn't wait.</span></h1>
-
-                <p>
-                    NoLine lets you join a queue before you arrive, keep an eye on your place, and get on with your day.
-                </p>
-
+                <span class="eyebrow">YOUR TIME MATTERS</span>
+                <h1>Goodbye queues.<br><span>Hello, more time.</span></h1>
+                <p>Find nearby businesses, check live queue status, and reserve your place without standing in line.</p>
                 <div class="hero-actions">
-                    <button class="btn" data-page="customer-register">
-                        Join as Customer
-                    </button>
-
-                    <button class="btn btn-outline" data-page="owner-register">
-                        Register Your Business
-                    </button>
+                    <button class="btn" type="button" data-scroll="discover">Explore businesses</button>
+                    <button class="btn btn-outline" type="button" data-page="owner-register">List your business</button>
                 </div>
             </div>
-
             <div class="hero-visual">
-                <div class="demo-ticket">
-                    <span class="eyebrow">YOUR DIGITAL QUEUE PASS</span>
-                    <h2>#024</h2>
+                <div class="hero-ticket">
+                    <span class="ticket-label">YOUR QUEUE TICKET</span>
+                    <strong>#024</strong>
+                    <span class="ticket-status"><i></i> You're in line</span>
                     <div class="ticket-divider"></div>
-                    <p>People ahead of you</p>
-                    <strong>3</strong>
-                    <p>Estimated waiting time</p>
-                    <strong>15 minutes</strong>
+                    <div class="ticket-meta">
+                        <span>Estimated wait</span>
+                        <strong>12 min</strong>
+                    </div>
                 </div>
             </div>
         </section>
 
-        <section class="features" id="how">
-            <h2>Less time waiting. More time doing what matters.</h2>
-
-            <div class="feature-grid">
-                <article class="feature-card">
-                    <div class="feature-icon">🔎</div>
-                    <h3>Find your place</h3>
-                    <p>Discover nearby service providers and see whether their queue is moving.</p>
-                </article>
-
-                <article class="feature-card">
-                    <div class="feature-icon">🎫</div>
-                    <h3>Take a digital token</h3>
-                    <p>Join from wherever you are and follow your position without standing around.</p>
-                </article>
-
-                <article class="feature-card">
-                    <div class="feature-icon">⚡</div>
-                    <h3>Keep service moving</h3>
-                    <p>Owners can call the next customer, handle walk-ins, and keep the queue organised.</p>
-                </article>
+        <section class="section discover-section" id="discover">
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">FIND YOUR NEXT STOP</span>
+                    <h2>Discover businesses</h2>
+                    <p>Explore businesses and check their queues before you visit.</p>
+                </div>
             </div>
-        </section>
 
-        <footer>
-            <a href="#" class="logo" data-page="home" aria-label="NoLine home">
-                <svg class="logo-icon" viewBox="0 0 40 40" aria-hidden="true">
-                    <rect width="40" height="40" rx="11" fill="#172126"/>
-                    <path d="M11 13H29M11 20H24M11 27H19"
-                          stroke="#FFFFFF"
-                          stroke-width="3"
-                          stroke-linecap="round"/>
-                    <circle cx="28" cy="27" r="3.5" fill="#4D8BFF"/>
-                </svg>
-                <span class="logo-word">No<span>Line</span></span>
-            </a>
-
-            <p>Made for smoother days at busy places.</p>
-        </footer>
-    </main>
-
-    <!-- CUSTOMER LOGIN -->
-    <section id="customerLoginPage" class="page auth-page">
-        <div class="auth-card">
-            <button class="back-button" data-page="home">← Back</button>
-            <h1>Welcome back</h1>
-            <p>Login to manage your queue tickets.</p>
-
-            <form id="customerLoginForm">
-                <label>Email address</label>
-                <input type="email" name="email" required placeholder="you@example.com">
-
-                <label>Password</label>
-                <input type="password" name="password" required placeholder="Password">
-
-                <button class="btn btn-full" type="submit">Login</button>
-                <p class="message" id="customerLoginMessage"></p>
+            <form id="publicSearchForm" class="search-form">
+                <label>
+                    <span>Business or service</span>
+                    <input id="publicSearchInput" type="search" placeholder="e.g. dental clinic, salon">
+                </label>
+                <label>
+                    <span>City</span>
+                    <input id="publicCityInput" type="text" placeholder="Enter city">
+                </label>
+                <label>
+                    <span>Category</span>
+                    <select id="publicCategoryInput">
+                        <option value="">All categories</option>
+                        <option value="Healthcare">Healthcare</option>
+                        <option value="Salon">Salon</option>
+                        <option value="Restaurant">Restaurant</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </label>
+                <button class="btn" type="submit">Search</button>
             </form>
 
-            <p class="auth-bottom">
-                Don't have an account?
-                <button class="text-button" data-page="customer-register">Register</button>
-            </p>
+            <div class="section-row">
+                <h3>Available businesses</h3>
+                <button class="text-button" id="refreshPublicBusinesses" type="button">Refresh</button>
+            </div>
+            <div class="card-grid" id="publicBusinessResults">
+                <p class="muted">Loading businesses...</p>
+            </div>
+        </section>
 
-            <p class="auth-bottom">
-                Business owner?
-                <button class="text-button" data-page="owner-login">Login here</button>
-            </p>
+        <section class="section how-section" id="how">
+            <div class="section-heading centered">
+                <span class="eyebrow">SIMPLE BY DESIGN</span>
+                <h2>How NoLine works</h2>
+                <p>Spend less time waiting and more time doing what matters.</p>
+            </div>
+            <div class="feature-grid">
+                <article class="feature-card">
+                    <span class="feature-number">01</span>
+                    <h3>Find a business</h3>
+                    <p>Search businesses by name, category, or city.</p>
+                </article>
+                <article class="feature-card">
+                    <span class="feature-number">02</span>
+                    <h3>Check the queue</h3>
+                    <p>See live queue status and estimated waiting time.</p>
+                </article>
+                <article class="feature-card">
+                    <span class="feature-number">03</span>
+                    <h3>Join and relax</h3>
+                    <p>Reserve your place and track your ticket online.</p>
+                </article>
+            </div>
+        </section>
+    </section>
+
+    <!-- PUBLIC BUSINESS DETAILS -->
+    <section class="page section-page" id="businessDetailsPage">
+        <button class="back-button" type="button" data-page="home">← Back to businesses</button>
+        <div id="businessDetailsContent">
+            <p class="muted">Loading business details...</p>
+        </div>
+    </section>
+
+    <!-- CUSTOMER LOGIN -->
+    <section class="page auth-page" id="customerLoginPage">
+        <div class="form-wrapper">
+            <span class="eyebrow">WELCOME BACK</span>
+            <h2>Customer login</h2>
+            <p>Log in to manage your queue tickets.</p>
+            <form id="customerLoginForm">
+                <label>Email<input type="email" name="email" required autocomplete="email"></label>
+                <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+                <button class="btn full-width" type="submit">Log in</button>
+                <p class="message" id="customerLoginMessage"></p>
+            </form>
+            <p class="form-footer">New here? <a href="#" data-page="customer-register">Create an account</a></p>
         </div>
     </section>
 
     <!-- CUSTOMER REGISTER -->
-    <section id="customerRegisterPage" class="page auth-page">
-        <div class="auth-card">
-            <button class="back-button" data-page="home">← Back</button>
-            <h1>Create account</h1>
-            <p>Register as a NoLine customer.</p>
-
+    <section class="page auth-page" id="customerRegisterPage">
+        <div class="form-wrapper">
+            <span class="eyebrow">GET STARTED</span>
+            <h2>Create customer account</h2>
             <form id="customerRegisterForm">
-                <label>Full name</label>
-                <input type="text" name="name" required placeholder="Your name">
-
-                <label>Email address</label>
-                <input type="email" name="email" required placeholder="you@example.com">
-
-                <label>Phone number</label>
-                <input type="tel" name="phone" placeholder="Optional">
-
-                <label>Password</label>
-                <input type="password" name="password" minlength="6" required placeholder="Create password">
-
-                <button class="btn btn-full" type="submit">Create account</button>
+                <label>Full name<input type="text" name="name" required autocomplete="name"></label>
+                <label>Email<input type="email" name="email" required autocomplete="email"></label>
+                <label>Phone<input type="tel" name="phone" autocomplete="tel"></label>
+                <label>Password<input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
+                <button class="btn full-width" type="submit">Create account</button>
                 <p class="message" id="customerRegisterMessage"></p>
             </form>
-
-            <p class="auth-bottom">
-                Already registered?
-                <button class="text-button" data-page="customer-login">Login</button>
-            </p>
+            <p class="form-footer">Already registered? <a href="#" data-page="customer-login">Log in</a></p>
         </div>
     </section>
 
     <!-- OWNER LOGIN -->
-    <section id="ownerLoginPage" class="page auth-page">
-        <div class="auth-card">
-            <button class="back-button" data-page="home">← Back</button>
-            <h1>Business portal</h1>
-            <p>Login to manage your business queues.</p>
-
+    <section class="page auth-page" id="ownerLoginPage">
+        <div class="form-wrapper">
+            <span class="eyebrow">BUSINESS PORTAL</span>
+            <h2>Business owner login</h2>
             <form id="ownerLoginForm">
-                <label>Email address</label>
-                <input type="email" name="email" required placeholder="owner@example.com">
-
-                <label>Password</label>
-                <input type="password" name="password" required placeholder="Password">
-
-                <button class="btn btn-full" type="submit">Login</button>
+                <label>Email<input type="email" name="email" required autocomplete="email"></label>
+                <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+                <button class="btn full-width" type="submit">Log in</button>
                 <p class="message" id="ownerLoginMessage"></p>
             </form>
-
-            <p class="auth-bottom">
-                New to NoLine?
-                <button class="text-button" data-page="owner-register">Register your business</button>
-            </p>
+            <p class="form-footer">New business? <a href="#" data-page="owner-register">Register as an owner</a></p>
         </div>
     </section>
 
     <!-- OWNER REGISTER -->
-    <section id="ownerRegisterPage" class="page auth-page">
-        <div class="auth-card">
-            <button class="back-button" data-page="home">← Back</button>
-            <h1>Join NoLine</h1>
-            <p>Create your business owner account.</p>
-
+    <section class="page auth-page" id="ownerRegisterPage">
+        <div class="form-wrapper">
+            <span class="eyebrow">GROW YOUR BUSINESS</span>
+            <h2>Create owner account</h2>
             <form id="ownerRegisterForm">
-                <label>Owner name</label>
-                <input type="text" name="name" required placeholder="Your name">
-
-                <label>Email address</label>
-                <input type="email" name="email" required placeholder="owner@example.com">
-
-                <label>Phone number</label>
-                <input type="tel" name="phone" placeholder="Optional">
-
-                <label>Password</label>
-                <input type="password" name="password" minlength="6" required placeholder="Create password">
-
-                <button class="btn btn-full" type="submit">Create owner account</button>
+                <label>Full name<input type="text" name="name" required autocomplete="name"></label>
+                <label>Email<input type="email" name="email" required autocomplete="email"></label>
+                <label>Phone<input type="tel" name="phone" autocomplete="tel"></label>
+                <label>Password<input type="password" name="password" required minlength="6" autocomplete="new-password"></label>
+                <button class="btn full-width" type="submit">Create owner account</button>
                 <p class="message" id="ownerRegisterMessage"></p>
             </form>
-
-            <p class="auth-bottom">
-                Already registered?
-                <button class="text-button" data-page="owner-login">Login</button>
-            </p>
+            <p class="form-footer">Already registered? <a href="#" data-page="owner-login">Log in</a></p>
         </div>
     </section>
 
     <!-- CUSTOMER DASHBOARD -->
-    <section id="customerDashboardPage" class="page dashboard-page">
-        <div class="dashboard-top">
+    <section class="page dashboard-page section-page" id="customerDashboardPage">
+        <div class="dashboard-heading">
             <div>
-                <span class="eyebrow">CUSTOMER DASHBOARD</span>
-                <h1>Find a business.</h1>
-                <p>Join the queue without standing in line.</p>
+                <span class="eyebrow">CUSTOMER SPACE</span>
+                <h2>Your dashboard</h2>
+                <p>Discover businesses and keep track of your tickets.</p>
             </div>
-            <button class="btn btn-outline logout-button">Logout</button>
         </div>
 
         <section class="dashboard-section">
-            <h2>Discover businesses</h2>
-
-            <form id="businessSearchForm" class="search-form">
-                <input type="text" id="searchInput" placeholder="Business name or category">
-                <input type="text" id="cityInput" placeholder="City (optional)">
+            <h3>Find a business</h3>
+            <form id="businessSearchForm" class="search-form compact-search">
+                <label><span>Business name</span><input id="searchInput" type="search" placeholder="Search businesses"></label>
+                <label><span>City</span><input id="cityInput" type="text" placeholder="Enter city"></label>
                 <button class="btn" type="submit">Search</button>
             </form>
-
-            <div id="businessResults" class="card-grid">
-                <p>Search for a business to get started.</p>
-            </div>
+            <div class="card-grid" id="businessResults"></div>
         </section>
 
         <section class="dashboard-section">
-            <h2>My queue tickets</h2>
-            <div id="myTickets" class="card-grid">
-                <p>Loading tickets...</p>
-            </div>
+            <div class="section-row"><h3>My queue tickets</h3><button class="text-button" id="refreshTickets" type="button">Refresh</button></div>
+            <div class="card-grid" id="myTickets"></div>
         </section>
     </section>
 
     <!-- OWNER DASHBOARD -->
-    <section id="ownerDashboardPage" class="page dashboard-page">
-        <div class="dashboard-top">
+    <section class="page dashboard-page section-page" id="ownerDashboardPage">
+        <div class="dashboard-heading">
             <div>
-                <span class="eyebrow">BUSINESS OWNER PORTAL</span>
-                <h1>Manage your business.</h1>
-                <p>Control your queues and serve customers efficiently.</p>
+                <span class="eyebrow">BUSINESS PORTAL</span>
+                <h2>Owner dashboard</h2>
+                <p>Manage your business, services and customer queues.</p>
             </div>
-
-            <div class="top-actions">
-                <button class="btn" data-page="create-business">+ Add business</button>
-                <button class="btn btn-outline logout-button">Logout</button>
-            </div>
+            <button class="btn" type="button" data-page="create-business">+ Add business</button>
         </div>
-
-        <section class="dashboard-section">
-            <h2>Your businesses</h2>
-            <div id="ownerBusinesses" class="card-grid">
-                <p>Loading businesses...</p>
-            </div>
-        </section>
+        <div class="card-grid" id="ownerBusinesses"></div>
     </section>
 
     <!-- CREATE BUSINESS -->
-    <section id="createBusinessPage" class="page dashboard-page">
-        <div class="form-wrapper">
-            <button class="back-button" data-page="owner-dashboard">← Dashboard</button>
-
+    <section class="page section-page" id="createBusinessPage">
+        <div class="form-wrapper wide-form">
+            <button class="back-button" type="button" data-page="owner-dashboard">← Dashboard</button>
             <span class="eyebrow">BUSINESS PROFILE</span>
-            <h1>Register your business</h1>
-            <p>Enter your business information.</p>
+            <h2>Create your business</h2>
+            <p>Set up your public business profile.</p>
 
-            <form id="businessForm" class="business-form">
-                <label>Business name</label>
-                <input name="name" required placeholder="e.g. City Care Clinic">
-
-                <label>Category</label>
-                <select name="category" required>
-                    <option value="">Select category</option>
-                    <option value="Healthcare">Healthcare</option>
-                    <option value="Salon">Salon</option>
-                    <option value="Restaurant">Restaurant</option>
-                    <option value="Banking">Banking</option>
-                    <option value="Government">Government</option>
-                    <option value="Other">Other</option>
-                </select>
-
-                <label>Description</label>
-                <textarea name="description" rows="3" placeholder="Describe your business"></textarea>
-
-                <label>Address</label>
-                <input name="address" required placeholder="Street address">
-
-                <label>City</label>
-                <input name="city" required placeholder="City">
-
-                <label>Contact number</label>
-                <input name="contactNumber" required placeholder="Business phone number">
-
-                <label>Average service time (minutes)</label>
-                <input name="averageServiceTime" type="number" min="1" value="10" required>
-
-                <label>Latitude (optional)</label>
-                <input name="latitude" type="number" step="any" placeholder="Latitude">
-
-                <label>Longitude (optional)</label>
-                <input name="longitude" type="number" step="any" placeholder="Longitude">
-
-                <button class="btn btn-full" type="submit">Create business</button>
+            <form id="businessForm">
+                <div class="form-grid">
+                    <label>Business name<input name="name" required></label>
+                    <label>Category
+                        <select name="category" required>
+                            <option value="">Select category</option>
+                            <option value="Healthcare">Healthcare</option>
+                            <option value="Salon">Salon</option>
+                            <option value="Restaurant">Restaurant</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </label>
+                    <label>Address<input name="address" required></label>
+                    <label>City<input name="city" required></label>
+                    <label>Contact number<input name="contactNumber" required type="tel"></label>
+                    <label>Average service time (minutes)<input name="averageServiceTime" type="number" min="1" required></label>
+                    <label>Latitude (optional)<input name="latitude" type="number" step="any"></label>
+                    <label>Longitude (optional)<input name="longitude" type="number" step="any"></label>
+                </div>
+                <label>Description<textarea name="description" rows="4" placeholder="Tell customers about your business"></textarea></label>
+                <button class="btn full-width" type="submit">Create business profile</button>
                 <p class="message" id="businessMessage"></p>
             </form>
         </div>
     </section>
 
-    <!-- MANAGE QUEUE -->
-    <section id="manageQueuePage" class="page dashboard-page">
-        <div class="dashboard-top">
+    <!-- MANAGE QUEUE / BUSINESS -->
+    <section class="page section-page dashboard-page" id="manageQueuePage">
+        <button class="back-button" type="button" data-page="owner-dashboard">← My businesses</button>
+
+        <div class="dashboard-heading">
             <div>
-                <button class="back-button" data-page="owner-dashboard">← Dashboard</button>
-                <span class="eyebrow">QUEUE CONTROL</span>
-                <h1 id="managedBusinessName">Manage queue</h1>
-                <p id="queueStatus">Loading queue...</p>
+                <span class="eyebrow">BUSINESS MANAGEMENT</span>
+                <h2 id="managedBusinessName">Manage business</h2>
+                <p id="queueStatus">Queue status: —</p>
             </div>
-
-            <button class="btn btn-outline logout-button">Logout</button>
-        </div>
-
-        <div class="queue-controls">
-            <button class="btn" data-queue-action="open">Open queue</button>
-            <button class="btn btn-warning" data-queue-action="pause">Pause queue</button>
-            <button class="btn btn-danger" data-queue-action="close">Close queue</button>
         </div>
 
         <div class="stats-grid">
-            <div class="stat-card">
-                <span>Waiting customers</span>
-                <strong id="waitingCount">0</strong>
-            </div>
-
-            <div class="stat-card">
-                <span>Currently serving</span>
-                <strong id="servingCount">0</strong>
-            </div>
+            <article class="stat-card"><span>Waiting</span><strong id="waitingCount">0</strong></article>
+            <article class="stat-card"><span>Serving</span><strong id="servingCount">0</strong></article>
         </div>
 
         <section class="dashboard-section">
-            <h2>Add walk-in customer</h2>
+            <h3>Queue controls</h3>
+            <div class="button-row">
+                <button class="btn" type="button" data-queue-action="open">Open queue</button>
+                <button class="btn btn-outline" type="button" data-queue-action="pause">Pause queue</button>
+                <button class="btn btn-danger" type="button" data-queue-action="close">Close queue</button>
+                <button class="btn btn-dark" id="callNextButton" type="button">Call next customer</button>
+            </div>
+        </section>
 
-            <form id="walkinForm" class="search-form">
+        <section class="dashboard-section">
+            <h3>Add walk-in customer</h3>
+            <form id="walkinForm" class="inline-form">
                 <input type="text" name="customerName" placeholder="Customer name" required>
-                <button class="btn" type="submit">Add customer</button>
+                <button class="btn" type="submit">Add to queue</button>
             </form>
         </section>
 
         <section class="dashboard-section">
-            <div class="section-heading">
-                <h2>Live queue</h2>
-                <button class="btn" id="callNextButton">Call next customer</button>
-            </div>
+            <div class="section-row"><h3>Current queue</h3><button class="text-button" id="refreshQueue" type="button">Refresh</button></div>
+            <div id="queueList" class="queue-list"></div>
+        </section>
 
-            <div id="queueList">
-                <p>Loading queue...</p>
-            </div>
+        <section class="dashboard-section">
+            <h3>Manage services</h3>
+            <p class="muted">Add services customers can select when joining your queue.</p>
+
+            <form id="serviceForm" class="service-form">
+                <input type="hidden" name="serviceId">
+                <div class="form-grid">
+                    <label>Service name<input name="name" required placeholder="e.g. Haircut"></label>
+                    <label>Price<input name="price" type="number" min="0" step="0.01" required placeholder="e.g. 250"></label>
+                    <label>Duration (minutes)<input name="durationMinutes" type="number" min="1" required placeholder="e.g. 30"></label>
+                    <label>Description<input name="description" placeholder="Optional description"></label>
+                </div>
+                <div class="button-row">
+                    <button class="btn" type="submit" id="saveServiceButton">Add service</button>
+                    <button class="btn btn-outline hidden" type="button" id="cancelServiceEdit">Cancel edit</button>
+                </div>
+                <p class="message" id="serviceMessage"></p>
+            </form>
+            <div id="ownerServices" class="service-list"></div>
+        </section>
+
+        <section class="dashboard-section">
+            <h3>Business operating hours</h3>
+            <p class="muted">Set the opening and closing time for each day.</p>
+            <form id="hoursForm">
+                <div id="businessHoursEditor" class="hours-editor"></div>
+                <button class="btn" type="submit">Save operating hours</button>
+                <p class="message" id="hoursMessage"></p>
+            </form>
         </section>
     </section>
+</main>
 
-    <div id="toast" class="toast"></div>
+<footer class="footer">
+    <a class="logo" href="#" data-page="home"><span class="logo-mark">N</span><span>NoLine</span></a>
+    <p>Less waiting. More living.</p>
+    <span>© 2026 NoLine</span>
+</footer>
 
-    <script src="https://noline-backend.onrender.com/socket.io/socket.io.js"></script>
-    <script src="script.js"></script>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="https://noline-backend.onrender.com/socket.io/socket.io.js"></script>
+<script src="script.js"></script>
 </body>
 </html>

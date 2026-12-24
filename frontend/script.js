@@ -1,8 +1,18 @@
+
 const API_URL = "https://noline-backend.onrender.com/api";
+const SOCKET_URL = "https://noline-backend.onrender.com";
 
 let currentBusinessId = null;
+let currentBusiness = null;
+let currentDetailBusinessId = null;
 let refreshInterval = null;
 let socket = null;
+let toastTimeout = null;
+
+const DAYS = [
+    "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY",
+    "FRIDAY", "SATURDAY", "SUNDAY"
+];
 
 // ========================================
 // COMMON HELPERS
@@ -41,6 +51,11 @@ function getArray(data, key) {
     if (Array.isArray(result?.[key])) return result[key];
 
     return [];
+}
+
+function getBusinessObject(data) {
+    const result = unwrap(data);
+    return result?.business || result;
 }
 
 async function api(endpoint, options = {}) {
@@ -92,18 +107,20 @@ function patch(endpoint, body = {}) {
 }
 
 function deleteRequest(endpoint) {
-    return api(endpoint, {
-        method: "DELETE"
-    });
+    return api(endpoint, { method: "DELETE" });
 }
 
 function showToast(message) {
     const toast = document.getElementById("toast");
 
+    if (!toast) return;
+
     toast.textContent = message;
     toast.classList.add("show");
 
-    setTimeout(() => {
+    clearTimeout(toastTimeout);
+
+    toastTimeout = setTimeout(() => {
         toast.classList.remove("show");
     }, 3000);
 }
@@ -117,12 +134,48 @@ function showMessage(id, message, success = false) {
     element.className = success ? "message success" : "message";
 }
 
+function formatMoney(value) {
+    const amount = Number(value);
+
+    if (!Number.isFinite(amount)) return "Price not specified";
+
+    return new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        maximumFractionDigits: 2
+    }).format(amount);
+}
+
+function setButtonLoading(button, loading, loadingText = "Please wait...") {
+    if (!button) return;
+
+    if (loading) {
+        button.dataset.originalText = button.textContent;
+        button.textContent = loadingText;
+        button.disabled = true;
+    } else {
+        button.textContent = button.dataset.originalText || button.textContent;
+        button.disabled = false;
+    }
+}
+
+function normalizeStatus(status) {
+    return String(status || "UNKNOWN").toUpperCase();
+}
+
+function statusMarkup(status) {
+    const value = normalizeStatus(status);
+
+    return `<span class="status ${escapeHTML(value.toLowerCase())}">${escapeHTML(value)}</span>`;
+}
+
 // ========================================
 // PAGE NAVIGATION
 // ========================================
 
 const pages = {
     "home": "homePage",
+    "business-details": "businessDetailsPage",
     "customer-login": "customerLoginPage",
     "customer-register": "customerRegisterPage",
     "owner-login": "ownerLoginPage",
@@ -140,6 +193,29 @@ function stopQueueRefresh() {
     }
 }
 
+function updateNavigation() {
+    const user = getUser();
+    const loggedIn = Boolean(getToken() && user);
+
+    document.querySelectorAll(".guest-nav-link").forEach(element => {
+        element.style.display = loggedIn ? "none" : "";
+    });
+
+    document.querySelectorAll(".auth-nav-link").forEach(element => {
+        element.style.display = loggedIn ? "inline-flex" : "none";
+    });
+
+    document.querySelectorAll(".customer-nav-link").forEach(element => {
+        element.style.display =
+            loggedIn && user.role === "CUSTOMER" ? "" : "none";
+    });
+
+    document.querySelectorAll(".owner-nav-link").forEach(element => {
+        element.style.display =
+            loggedIn && user.role === "BUSINESS_OWNER" ? "" : "none";
+    });
+}
+
 function showPage(pageName) {
     const targetId = pages[pageName];
 
@@ -155,12 +231,11 @@ function showPage(pageName) {
     ];
 
     if (protectedPages.includes(pageName) && !getToken()) {
-        showPage("home");
+        showPage("customer-login");
         showToast("Please log in first.");
         return;
     }
 
-    // FIXED: Correct owner role
     if (
         ["owner-dashboard", "create-business", "manage-queue"].includes(pageName) &&
         user?.role !== "BUSINESS_OWNER"
@@ -185,11 +260,20 @@ function showPage(pageName) {
         page.classList.remove("active");
     });
 
-    document.getElementById(targetId).classList.add("active");
+    const target = document.getElementById(targetId);
 
-    document.getElementById("navLinks").classList.remove("open");
+    if (!target) return;
 
-    window.scrollTo(0, 0);
+    target.classList.add("active");
+
+    document.getElementById("navLinks")?.classList.remove("open");
+
+    updateNavigation();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    if (pageName === "home") {
+        loadPublicBusinesses();
+    }
 
     if (pageName === "customer-dashboard") {
         loadBusinesses();
@@ -203,25 +287,52 @@ function showPage(pageName) {
 
     if (pageName === "manage-queue") {
         loadQueue();
+        loadOwnerBusinessDetails();
         startQueueRefresh();
+        joinSocketBusinessRoom();
     }
 
     if (pageName === "create-business") {
-        document.getElementById("businessForm").reset();
+        document.getElementById("businessForm")?.reset();
+        showMessage("businessMessage", "");
     }
 }
 
 document.addEventListener("click", event => {
+    const scrollButton = event.target.closest("[data-scroll]");
+
+    if (scrollButton) {
+        event.preventDefault();
+
+        const sectionId = scrollButton.dataset.scroll;
+
+        if (document.getElementById("homePage")?.classList.contains("active")) {
+            document.getElementById(sectionId)?.scrollIntoView({
+                behavior: "smooth"
+            });
+        } else {
+            showPage("home");
+
+            setTimeout(() => {
+                document.getElementById(sectionId)?.scrollIntoView({
+                    behavior: "smooth"
+                });
+            }, 100);
+        }
+
+        return;
+    }
+
     const pageButton = event.target.closest("[data-page]");
 
-    if (!pageButton) return;
-
-    event.preventDefault();
-    showPage(pageButton.dataset.page);
+    if (pageButton) {
+        event.preventDefault();
+        showPage(pageButton.dataset.page);
+    }
 });
 
-document.getElementById("mobileMenu").addEventListener("click", () => {
-    document.getElementById("navLinks").classList.toggle("open");
+document.getElementById("mobileMenu")?.addEventListener("click", () => {
+    document.getElementById("navLinks")?.classList.toggle("open");
 });
 
 // ========================================
@@ -240,13 +351,14 @@ function saveLogin(data, expectedRole) {
 
     if (user.role !== expectedRole) {
         throw new Error(
-            `This account is not registered as a ${expectedRole.toLowerCase()}.`
+            `This account is not registered as a ${expectedRole.toLowerCase().replace("_", " ")}.`
         );
     }
 
     localStorage.setItem("noline_token", token);
     localStorage.setItem("noline_user", JSON.stringify(user));
 
+    updateNavigation();
     showToast("Login successful!");
 
     if (expectedRole === "BUSINESS_OWNER") {
@@ -256,65 +368,52 @@ function saveLogin(data, expectedRole) {
     }
 }
 
-// CUSTOMER LOGIN
+function bindAuthForm(formId, messageId, endpoint, expectedRole, successPage) {
+    const form = document.getElementById(formId);
 
-document.getElementById("customerLoginForm").addEventListener(
-    "submit",
-    async event => {
+    if (!form) return;
+
+    form.addEventListener("submit", async event => {
         event.preventDefault();
 
-        const form = event.target;
         const body = Object.fromEntries(new FormData(form));
 
         try {
-            showMessage("customerLoginMessage", "Logging in...", true);
+            showMessage(messageId, "Please wait...", true);
 
-            const data = await post("/auth/login", body);
+            const data = await post(endpoint, body);
 
-            saveLogin(data, "CUSTOMER");
-
+            saveLogin(data, expectedRole);
             form.reset();
 
         } catch (error) {
-            showMessage("customerLoginMessage", error.message);
+            showMessage(messageId, error.message);
         }
-    }
+    });
+}
+
+bindAuthForm(
+    "customerLoginForm",
+    "customerLoginMessage",
+    "/auth/login",
+    "CUSTOMER"
 );
 
-// OWNER LOGIN
-
-document.getElementById("ownerLoginForm").addEventListener(
-    "submit",
-    async event => {
-        event.preventDefault();
-
-        const form = event.target;
-        const body = Object.fromEntries(new FormData(form));
-
-        try {
-            showMessage("ownerLoginMessage", "Logging in...", true);
-
-            const data = await post("/auth/login", body);
-
-            // FIXED
-            saveLogin(data, "BUSINESS_OWNER");
-
-            form.reset();
-
-        } catch (error) {
-            showMessage("ownerLoginMessage", error.message);
-        }
-    }
+bindAuthForm(
+    "ownerLoginForm",
+    "ownerLoginMessage",
+    "/auth/login",
+    "BUSINESS_OWNER"
 );
 
-// CUSTOMER REGISTRATION
+function bindRegisterForm(formId, messageId, endpoint, expectedRole, loginPage) {
+    const form = document.getElementById(formId);
 
-document.getElementById("customerRegisterForm").addEventListener(
-    "submit",
-    async event => {
+    if (!form) return;
+
+    form.addEventListener("submit", async event => {
         event.preventDefault();
 
-        const form = event.target;
         const formData = new FormData(form);
 
         const body = {
@@ -325,78 +424,46 @@ document.getElementById("customerRegisterForm").addEventListener(
         };
 
         try {
-            showMessage("customerRegisterMessage", "Creating account...", true);
+            showMessage(messageId, "Creating account...", true);
 
-            const data = await post("/auth/register/customer", body);
-
+            const data = await post(endpoint, body);
             const result = unwrap(data);
 
-            if (result.token && result.user) {
-                saveLogin(data, "CUSTOMER");
+            if (result.token || result.accessToken) {
+                saveLogin(data, expectedRole);
             } else {
                 showMessage(
-                    "customerRegisterMessage",
-                    "Account created! Please log in.",
+                    messageId,
+                    "Account created successfully. Please log in.",
                     true
                 );
 
                 form.reset();
 
-                setTimeout(() => showPage("customer-login"), 1200);
+                setTimeout(() => showPage(loginPage), 1000);
             }
 
         } catch (error) {
-            showMessage("customerRegisterMessage", error.message);
+            showMessage(messageId, error.message);
         }
-    }
+    });
+}
+
+bindRegisterForm(
+    "customerRegisterForm",
+    "customerRegisterMessage",
+    "/auth/register/customer",
+    "CUSTOMER",
+    "customer-login"
 );
 
-// OWNER REGISTRATION
-
-document.getElementById("ownerRegisterForm").addEventListener(
-    "submit",
-    async event => {
-        event.preventDefault();
-
-        const form = event.target;
-        const formData = new FormData(form);
-
-        const body = {
-            name: formData.get("name"),
-            email: formData.get("email"),
-            password: formData.get("password"),
-            phone: formData.get("phone") || undefined
-        };
-
-        try {
-            showMessage("ownerRegisterMessage", "Creating account...", true);
-
-            const data = await post("/auth/register/owner", body);
-
-            const result = unwrap(data);
-
-            if (result.token && result.user) {
-                // FIXED
-                saveLogin(data, "BUSINESS_OWNER");
-            } else {
-                showMessage(
-                    "ownerRegisterMessage",
-                    "Account created! Please log in.",
-                    true
-                );
-
-                form.reset();
-
-                setTimeout(() => showPage("owner-login"), 1200);
-            }
-
-        } catch (error) {
-            showMessage("ownerRegisterMessage", error.message);
-        }
-    }
+bindRegisterForm(
+    "ownerRegisterForm",
+    "ownerRegisterMessage",
+    "/auth/register/owner",
+    "BUSINESS_OWNER",
+    "owner-login"
 );
-
-// LOGOUT
 
 document.querySelectorAll(".logout-button").forEach(button => {
     button.addEventListener("click", () => {
@@ -405,89 +472,149 @@ document.querySelectorAll(".logout-button").forEach(button => {
 
         stopQueueRefresh();
 
+        currentBusinessId = null;
+        currentBusiness = null;
+
         if (socket) {
             socket.disconnect();
             socket = null;
         }
 
+        updateNavigation();
         showPage("home");
         showToast("Logged out successfully.");
     });
 });
 
 // ========================================
-// CUSTOMER DASHBOARD
+// BUSINESS CARDS / DISCOVERY
 // ========================================
 
-async function loadBusinesses(search = "", city = "") {
-    const container = document.getElementById("businessResults");
+function businessCardMarkup(business, options = {}) {
+    const status = business.queue?.status ||
+        business.queueStatus ||
+        "UNKNOWN";
+
+    const waiting = business.queue?.waitingCount ??
+        business.waitingCount ?? 0;
+
+    const id = business.id;
+
+    return `
+        <article class="business-card">
+            <span class="business-category">
+                ${escapeHTML(business.category || "Business")}
+            </span>
+
+            <h3>${escapeHTML(business.name || "Unnamed business")}</h3>
+
+            <p>${escapeHTML(business.address || "")}</p>
+            <p>${escapeHTML(business.city || "")}</p>
+
+            <p>Queue: ${statusMarkup(status)}</p>
+            <p>People waiting: <strong>${escapeHTML(waiting)}</strong></p>
+
+            <button
+                class="btn btn-outline view-business-button"
+                data-id="${escapeHTML(id)}"
+                ${!id ? "disabled" : ""}
+            >
+                View details
+            </button>
+
+            ${options.showJoin ? `
+                <button
+                    class="btn join-queue-button"
+                    data-id="${escapeHTML(id)}"
+                    ${!id ? "disabled" : ""}
+                >
+                    Join queue
+                </button>
+            ` : ""}
+        </article>
+    `;
+}
+
+async function fetchBusinesses(search = "", city = "", category = "") {
+    const params = new URLSearchParams();
+
+    if (search) params.set("search", search);
+    if (city) params.set("city", city);
+    if (category) params.set("category", category);
+
+    return get(`/businesses?${params.toString()}`);
+}
+
+async function loadPublicBusinesses() {
+    const container = document.getElementById("publicBusinessResults");
 
     if (!container) return;
 
-    container.innerHTML = "<p>Searching businesses...</p>";
+    container.innerHTML = "<p class='muted'>Loading businesses...</p>";
 
     try {
-        const params = new URLSearchParams();
+        const search = document.getElementById("publicSearchInput")?.value.trim() || "";
+        const city = document.getElementById("publicCityInput")?.value.trim() || "";
+        const category = document.getElementById("publicCategoryInput")?.value || "";
 
-        if (search) params.set("search", search);
-        if (city) params.set("city", city);
-
-        const data = await get(`/businesses?${params.toString()}`);
-
+        const data = await fetchBusinesses(search, city, category);
         const businesses = getArray(data, "businesses");
 
         if (!businesses.length) {
-            container.innerHTML = "<p>No businesses found.</p>";
+            container.innerHTML = "<p class='muted'>No businesses found. Try another search.</p>";
             return;
         }
 
-        container.innerHTML = businesses.map(business => {
-            const status = business.queue?.status ||
-                business.queueStatus ||
-                "UNKNOWN";
-
-            const waiting = business.queue?.waitingCount ??
-                business.waitingCount ?? 0;
-
-            return `
-                <article class="business-card">
-                    <span class="business-category">
-                        ${escapeHTML(business.category || "Business")}
-                    </span>
-
-                    <h3>${escapeHTML(business.name)}</h3>
-
-                    <p>${escapeHTML(business.address || "")}</p>
-                    <p>${escapeHTML(business.city || "")}</p>
-
-                    <p>
-                        Queue status:
-                        <span class="status ${String(status).toLowerCase()}">
-                            ${escapeHTML(status)}
-                        </span>
-                    </p>
-
-                    <p>People waiting: ${escapeHTML(waiting)}</p>
-
-                    <button
-                        class="btn join-queue-button"
-                        data-id="${escapeHTML(business.id)}"
-                        ${!business.id ? "disabled" : ""}
-                    >
-                        Join queue
-                    </button>
-                </article>
-            `;
-        }).join("");
+        container.innerHTML = businesses.map(business =>
+            businessCardMarkup(business, {
+                showJoin: getUser()?.role === "CUSTOMER"
+            })
+        ).join("");
 
     } catch (error) {
         container.innerHTML = `<p>${escapeHTML(error.message)}</p>`;
     }
 }
 
-// BUSINESS SEARCH
+document.getElementById("publicSearchForm")?.addEventListener(
+    "submit",
+    event => {
+        event.preventDefault();
+        loadPublicBusinesses();
+    }
+);
 
-document.getElementById("businessSearchForm").addEventListener(
+document.getElementById("refreshPublicBusinesses")?.addEventListener(
+    "click",
+    loadPublicBusinesses
+);
+
+async function loadBusinesses(search = "", city = "") {
+    const container = document.getElementById("businessResults");
+
+    if (!container) return;
+
+    container.innerHTML = "<p class='muted'>Searching businesses...</p>";
+
+    try {
+        const data = await fetchBusinesses(search, city);
+        const businesses = getArray(data, "businesses");
+
+        if (!businesses.length) {
+            container.innerHTML = "<p class='muted'>No businesses found.</p>";
+            return;
+        }
+
+        container.innerHTML = businesses.map(business =>
+            businessCardMarkup(business, { showJoin: true })
+        ).join("");
+
+    } catch (error) {
+        container.innerHTML = `<p>${escapeHTML(error.message)}</p>`;
+    }
+}
+
+document.getElementById("businessSearchForm")?.addEventListener(
     "submit",
     event => {
         event.preventDefault();
@@ -499,46 +626,245 @@ document.getElementById("businessSearchForm").addEventListener(
     }
 );
 
-// JOIN QUEUE
+// ========================================
+// BUSINESS DETAILS
+// ========================================
 
-document.getElementById("businessResults").addEventListener(
-    "click",
-    async event => {
-        const button = event.target.closest(".join-queue-button");
+async function openBusinessDetails(businessId) {
+    if (!businessId) return;
 
-        if (!button) return;
+    currentDetailBusinessId = businessId;
 
-        const businessId = button.dataset.id;
+    showPage("business-details");
 
-        button.disabled = true;
-        button.textContent = "Joining...";
+    const container = document.getElementById("businessDetailsContent");
 
-        try {
-            const data = await post(
-                `/queues/${encodeURIComponent(businessId)}/join`,
-                { entryMode: "REMOTE" }
-            );
+    container.innerHTML = "<p class='muted'>Loading business details...</p>";
 
-            const result = unwrap(data);
-            const ticket = result.ticket || result;
+    try {
+        const [businessResponse, queueResponse] = await Promise.all([
+            get(`/businesses/${encodeURIComponent(businessId)}`),
+            get(`/queues/${encodeURIComponent(businessId)}`).catch(() => null)
+        ]);
 
-            showToast(
-                `Queue joined! Your token is #${ticket.tokenNumber ?? "-"}`
-            );
+        const business = getBusinessObject(businessResponse);
+        const queueResult = queueResponse ? unwrap(queueResponse) : {};
+        const queue = queueResult.queue || queueResult;
 
-            await loadMyTickets();
+        renderBusinessDetails(business, queue);
 
-        } catch (error) {
-            showToast(error.message);
-
-        } finally {
-            button.disabled = false;
-            button.textContent = "Join queue";
-        }
+    } catch (error) {
+        container.innerHTML = `
+            <div class="detail-card">
+                <h3>Unable to load business</h3>
+                <p>${escapeHTML(error.message)}</p>
+                <button class="btn" data-page="home">Back to explore</button>
+            </div>
+        `;
     }
-);
+}
 
-// LOAD CUSTOMER TICKETS
+function renderBusinessDetails(business, queue = {}) {
+    const container = document.getElementById("businessDetailsContent");
+
+    if (!business || !business.id) {
+        container.innerHTML = "<p class='muted'>Business not found.</p>";
+        return;
+    }
+
+    const queueData = business.queue || queue || {};
+    const status = queueData.status || business.queueStatus || "UNKNOWN";
+    const waiting = queueData.waitingCount ?? business.waitingCount ?? 0;
+
+    const services = (business.services || []).filter(service => service.isActive !== false);
+    const hours = business.businessHours || [];
+
+    const serviceMarkup = services.length
+        ? services.map(service => `
+            <label class="service-choice">
+                <input
+                    type="radio"
+                    name="selectedService"
+                    value="${escapeHTML(service.id)}"
+                >
+                <span>
+                    <strong>${escapeHTML(service.name)}</strong>
+                    <small>
+                        ${formatMoney(service.price)} ·
+                        ${escapeHTML(service.durationMinutes)} minutes
+                    </small>
+                    ${service.description
+                        ? `<small>${escapeHTML(service.description)}</small>`
+                        : ""}
+                </span>
+            </label>
+        `).join("")
+        : "<p class='muted'>No services have been listed yet.</p>";
+
+    const hoursMarkup = DAYS.map(day => {
+        const entry = hours.find(item => item.dayOfWeek === day);
+
+        let value = "Hours not provided";
+
+        if (entry) {
+            value = entry.isClosed
+                ? "Closed"
+                : `${entry.openTime || "--:--"} – ${entry.closeTime || "--:--"}`;
+        }
+
+        return `
+            <div class="detail-stat">
+                <span>${day.charAt(0) + day.slice(1).toLowerCase()}</span>
+                <strong>${escapeHTML(value)}</strong>
+            </div>
+        `;
+    }).join("");
+
+    const customerCanJoin = getUser()?.role === "CUSTOMER";
+
+    container.innerHTML = `
+        <div class="detail-hero">
+            <span class="business-category">${escapeHTML(business.category || "Business")}</span>
+            <h1>${escapeHTML(business.name)}</h1>
+            <p>${escapeHTML(business.description || "No business description provided.")}</p>
+            <p>${escapeHTML(business.address || "")}${business.city ? `, ${escapeHTML(business.city)}` : ""}</p>
+            <p>${business.contactNumber ? `Contact: ${escapeHTML(business.contactNumber)}` : ""}</p>
+        </div>
+
+        <div class="detail-grid">
+            <article class="detail-card">
+                <h3>Live queue status</h3>
+                <div class="detail-stat">
+                    <span>Status</span>
+                    <strong>${statusMarkup(status)}</strong>
+                </div>
+                <div class="detail-stat">
+                    <span>People waiting</span>
+                    <strong>${escapeHTML(waiting)}</strong>
+                </div>
+                <div class="detail-stat">
+                    <span>Average service time</span>
+                    <strong>${escapeHTML(business.averageServiceTime ?? "-")} min</strong>
+                </div>
+                <div class="detail-stat">
+                    <span>Currently serving</span>
+                    <strong>${escapeHTML(queueData.servingTicket?.tokenNumber
+                        ? `Token #${queueData.servingTicket.tokenNumber}`
+                        : "Not available")}</strong>
+                </div>
+            </article>
+
+            <article class="detail-card">
+                <h3>Operating hours</h3>
+                ${hoursMarkup}
+            </article>
+        </div>
+
+        <article class="detail-card">
+            <h3>Available services</h3>
+            <div id="detailServices">
+                ${serviceMarkup}
+            </div>
+
+            <button
+                class="btn full-width"
+                id="detailJoinButton"
+                data-id="${escapeHTML(business.id)}"
+                ${!customerCanJoin || !services.length && !business.averageServiceTime ? "disabled" : ""}
+            >
+                ${customerCanJoin ? "Join queue" : "Log in to join queue"}
+            </button>
+
+            ${!customerCanJoin
+                ? `<p class="muted" style="margin-top:10px">You can browse business details without logging in. Customer login is required to join a queue.</p>`
+                : ""}
+        </article>
+    `;
+
+    document.getElementById("detailJoinButton")?.addEventListener(
+        "click",
+        () => joinBusinessQueue(business.id, true)
+    );
+}
+
+document.addEventListener("click", event => {
+    const viewButton = event.target.closest(".view-business-button");
+
+    if (viewButton) {
+        openBusinessDetails(viewButton.dataset.id);
+    }
+});
+
+// ========================================
+// JOIN QUEUE
+// ========================================
+
+async function joinBusinessQueue(businessId, useSelectedService = false) {
+    const user = getUser();
+
+    if (!getToken() || !user) {
+        showToast("Please log in as a customer to join a queue.");
+        showPage("customer-login");
+        return;
+    }
+
+    if (user.role !== "CUSTOMER") {
+        showToast("Only customer accounts can join a queue.");
+        return;
+    }
+
+    let serviceId = null;
+
+    if (useSelectedService) {
+        serviceId = document.querySelector(
+            'input[name="selectedService"]:checked'
+        )?.value || null;
+    }
+
+    const button = document.querySelector(
+        `#businessDetailsContent button[data-id="${CSS.escape(businessId)}"]`
+    );
+
+    if (button) setButtonLoading(button, true, "Joining...");
+
+    try {
+        const data = await post(
+            `/queues/${encodeURIComponent(businessId)}/join`,
+            {
+                entryMode: "REMOTE",
+                ...(serviceId ? { serviceId } : {})
+            }
+        );
+
+        const result = unwrap(data);
+        const ticket = result.ticket || result;
+
+        showToast(
+            `Queue joined successfully! Your token is #${ticket.tokenNumber ?? "-"}`
+        );
+
+        showPage("customer-dashboard");
+        await loadMyTickets();
+
+    } catch (error) {
+        showToast(error.message);
+
+    } finally {
+        if (button) setButtonLoading(button, false);
+    }
+}
+
+document.addEventListener("click", async event => {
+    const button = event.target.closest(".join-queue-button");
+
+    if (!button) return;
+
+    await joinBusinessQueue(button.dataset.id, false);
+});
+
+// ========================================
+// CUSTOMER TICKETS
+// ========================================
 
 async function loadMyTickets() {
     const container = document.getElementById("myTickets");
@@ -547,53 +873,41 @@ async function loadMyTickets() {
 
     try {
         const data = await get("/queues/my-tickets");
-
         const tickets = getArray(data, "tickets");
 
         if (!tickets.length) {
-            container.innerHTML =
-                "<p>You haven't joined any queues yet.</p>";
+            container.innerHTML = "<p class='muted'>You haven't joined any queues yet.</p>";
             return;
         }
 
         container.innerHTML = tickets.map(ticket => {
-            const status = ticket.status || "WAITING";
+            const status = normalizeStatus(ticket.status);
 
             const businessName =
                 ticket.business?.name ||
                 ticket.queue?.business?.name ||
                 "Business";
 
-            const canCancel = ["WAITING", "CALLED"].includes(status);
+            const serviceName = ticket.service?.name || "General queue";
+            const canCancel = status === "WAITING";
 
             return `
                 <article class="ticket-card">
                     <p>${escapeHTML(businessName)}</p>
-
-                    <div class="ticket-number">
-                        #${escapeHTML(ticket.tokenNumber ?? "-")}
-                    </div>
-
+                    <div class="ticket-number">#${escapeHTML(ticket.tokenNumber ?? "-")}</div>
+                    <p>Service: ${escapeHTML(serviceName)}</p>
                     <p>Status: <strong>${escapeHTML(status)}</strong></p>
-
                     <p>Position: ${escapeHTML(ticket.position ?? "-")}</p>
+                    <p>Estimated wait: ${escapeHTML(ticket.estimatedWaitMinutes ?? "-")} minutes</p>
 
-                    <p>
-                        Estimated wait:
-                        ${escapeHTML(ticket.estimatedWaitMinutes ?? "-")} minutes
-                    </p>
-
-                    ${canCancel
-                    ? `
-                            <button
-                                class="btn btn-danger cancel-ticket-button"
-                                data-id="${escapeHTML(ticket.id)}"
-                            >
-                                Cancel ticket
-                            </button>
-                        `
-                    : ""
-                }
+                    ${canCancel ? `
+                        <button
+                            class="btn btn-danger cancel-ticket-button"
+                            data-id="${escapeHTML(ticket.id)}"
+                        >
+                            Cancel ticket
+                        </button>
+                    ` : ""}
                 </article>
             `;
         }).join("");
@@ -603,18 +917,14 @@ async function loadMyTickets() {
     }
 }
 
-// CANCEL CUSTOMER TICKET
-
-document.getElementById("myTickets").addEventListener(
+document.getElementById("myTickets")?.addEventListener(
     "click",
     async event => {
         const button = event.target.closest(".cancel-ticket-button");
 
         if (!button) return;
 
-        if (!confirm("Are you sure you want to cancel this ticket?")) {
-            return;
-        }
+        if (!confirm("Are you sure you want to cancel this ticket?")) return;
 
         try {
             await patch(
@@ -622,13 +932,17 @@ document.getElementById("myTickets").addEventListener(
             );
 
             showToast("Ticket cancelled successfully.");
-
             await loadMyTickets();
 
         } catch (error) {
             showToast(error.message);
         }
     }
+);
+
+document.getElementById("refreshTickets")?.addEventListener(
+    "click",
+    loadMyTickets
 );
 
 // ========================================
@@ -640,11 +954,10 @@ async function loadOwnerBusinesses() {
 
     if (!container) return;
 
-    container.innerHTML = "<p>Loading your businesses...</p>";
+    container.innerHTML = "<p class='muted'>Loading your businesses...</p>";
 
     try {
         const data = await get("/businesses/mine");
-
         const businesses = getArray(data, "businesses");
 
         if (!businesses.length) {
@@ -652,9 +965,7 @@ async function loadOwnerBusinesses() {
                 <article class="business-card">
                     <h3>No businesses yet</h3>
                     <p>Create your first business profile.</p>
-                    <button class="btn" data-page="create-business">
-                        Create business
-                    </button>
+                    <button class="btn" data-page="create-business">Create business</button>
                 </article>
             `;
             return;
@@ -667,27 +978,16 @@ async function loadOwnerBusinesses() {
 
             return `
                 <article class="business-card">
-                    <span class="business-category">
-                        ${escapeHTML(business.category || "Business")}
-                    </span>
-
+                    <span class="business-category">${escapeHTML(business.category || "Business")}</span>
                     <h3>${escapeHTML(business.name)}</h3>
-
                     <p>${escapeHTML(business.address || "")}</p>
                     <p>${escapeHTML(business.city || "")}</p>
-
-                    <p>
-                        Queue:
-                        <span class="status ${String(status).toLowerCase()}">
-                            ${escapeHTML(status)}
-                        </span>
-                    </p>
-
+                    <p>Queue: ${statusMarkup(status)}</p>
                     <button
                         class="btn manage-business-button"
                         data-id="${escapeHTML(business.id)}"
                     >
-                        Manage queue
+                        Manage business
                     </button>
                 </article>
             `;
@@ -698,9 +998,7 @@ async function loadOwnerBusinesses() {
     }
 }
 
-// OPEN BUSINESS QUEUE PAGE
-
-document.getElementById("ownerBusinesses").addEventListener(
+document.getElementById("ownerBusinesses")?.addEventListener(
     "click",
     event => {
         const button = event.target.closest(".manage-business-button");
@@ -708,6 +1006,7 @@ document.getElementById("ownerBusinesses").addEventListener(
         if (!button) return;
 
         currentBusinessId = button.dataset.id;
+        currentBusiness = null;
 
         showPage("manage-queue");
     }
@@ -717,7 +1016,7 @@ document.getElementById("ownerBusinesses").addEventListener(
 // CREATE BUSINESS
 // ========================================
 
-document.getElementById("businessForm").addEventListener(
+document.getElementById("businessForm")?.addEventListener(
     "submit",
     async event => {
         event.preventDefault();
@@ -726,48 +1025,40 @@ document.getElementById("businessForm").addEventListener(
         const data = new FormData(form);
 
         const body = {
-            name: data.get("name").trim(),
+            name: String(data.get("name") || "").trim(),
             category: data.get("category"),
-            description: data.get("description").trim(),
-            address: data.get("address").trim(),
-            city: data.get("city").trim(),
-            contactNumber: data.get("contactNumber").trim(),
+            description: String(data.get("description") || "").trim(),
+            address: String(data.get("address") || "").trim(),
+            city: String(data.get("city") || "").trim(),
+            contactNumber: String(data.get("contactNumber") || "").trim(),
             averageServiceTime: Number(data.get("averageServiceTime"))
         };
 
         const latitude = data.get("latitude");
         const longitude = data.get("longitude");
 
-        if (latitude !== "") {
-            body.latitude = Number(latitude);
-        }
-
-        if (longitude !== "") {
-            body.longitude = Number(longitude);
-        }
+        if (latitude !== "") body.latitude = Number(latitude);
+        if (longitude !== "") body.longitude = Number(longitude);
 
         try {
             showMessage("businessMessage", "Creating business...", true);
 
             const response = await post("/businesses", body);
-
             const result = unwrap(response);
             const business = result.business || result;
 
-            showMessage(
-                "businessMessage",
-                "Business created successfully!",
-                true
-            );
+            if (!business.id) {
+                throw new Error("Business was created but its ID was not returned.");
+            }
 
+            currentBusinessId = business.id;
+
+            showMessage("businessMessage", "Business created successfully!", true);
             showToast("Your business has been created.");
 
             form.reset();
 
-            setTimeout(() => {
-                currentBusinessId = business.id || null;
-                showPage("owner-dashboard");
-            }, 1000);
+            setTimeout(() => showPage("owner-dashboard"), 800);
 
         } catch (error) {
             showMessage("businessMessage", error.message);
@@ -776,7 +1067,34 @@ document.getElementById("businessForm").addEventListener(
 );
 
 // ========================================
-// QUEUE MANAGEMENT
+// OWNER BUSINESS DETAILS
+// ========================================
+
+async function loadOwnerBusinessDetails() {
+    if (!currentBusinessId) return;
+
+    try {
+        const data = await get(
+            `/businesses/${encodeURIComponent(currentBusinessId)}`
+        );
+
+        currentBusiness = getBusinessObject(data);
+
+        document.getElementById("managedBusinessName").textContent =
+            currentBusiness.name || "Manage business";
+
+        renderOwnerServices(currentBusiness.services || []);
+        renderBusinessHours(currentBusiness.businessHours || []);
+
+        joinSocketBusinessRoom();
+
+    } catch (error) {
+        showToast(`Could not load business settings: ${error.message}`);
+    }
+}
+
+// ========================================
+// OWNER QUEUE MANAGEMENT
 // ========================================
 
 async function loadQueue() {
@@ -784,8 +1102,7 @@ async function loadQueue() {
 
     if (!container || !currentBusinessId) {
         if (container) {
-            container.innerHTML =
-                "<p>Select a business from your dashboard first.</p>";
+            container.innerHTML = "<p class='muted'>Select a business first.</p>";
         }
         return;
     }
@@ -794,16 +1111,16 @@ async function loadQueue() {
         const data = await get(
             `/queues/${encodeURIComponent(currentBusinessId)}/owner`
         );
+
         const result = unwrap(data);
         const queue = result.queue || result;
-
         const tickets = result.tickets || queue.tickets || queue.entries || [];
 
         document.getElementById("managedBusinessName").textContent =
-            queue.business?.name || "Manage queue";
+            queue.business?.name || currentBusiness?.name || "Manage queue";
 
-        document.getElementById("queueStatus").textContent =
-            `Queue status: ${queue.status || "UNKNOWN"}`;
+        document.getElementById("queueStatus").innerHTML =
+            `Queue status: ${statusMarkup(queue.status)}`;
 
         const waitingCount = tickets.filter(
             ticket => ticket.status === "WAITING"
@@ -820,7 +1137,7 @@ async function loadQueue() {
             servingCount;
 
         if (!tickets.length) {
-            container.innerHTML = "<p>No customers in the queue.</p>";
+            container.innerHTML = "<p class='muted'>No customers in the queue.</p>";
             return;
         }
 
@@ -830,44 +1147,26 @@ async function loadQueue() {
                 ticket.customerName ||
                 "Customer";
 
+            const serviceName = ticket.service?.name || "General queue";
+
             return `
                 <div class="queue-row">
                     <div>
-                        <strong>
-                            Token #${escapeHTML(ticket.tokenNumber)}
-                        </strong>
-
+                        <strong>Token #${escapeHTML(ticket.tokenNumber)}</strong>
                         <p>${escapeHTML(customerName)}</p>
-
+                        <p>Service: ${escapeHTML(serviceName)}</p>
                         <p>Status: ${escapeHTML(ticket.status)}</p>
-
                         <p>Entry: ${escapeHTML(ticket.entryMode || "-")}</p>
                     </div>
 
                     <div class="queue-actions">
-                        ${ticket.status === "WAITING"
-                    ? `
-                                <button
-                                    data-action="skip"
-                                    data-id="${escapeHTML(ticket.id)}"
-                                >
-                                    Skip
-                                </button>
-                            `
-                    : ""
-                }
+                        ${ticket.status === "WAITING" ? `
+                            <button data-action="skip" data-id="${escapeHTML(ticket.id)}">Skip</button>
+                        ` : ""}
 
-                        ${["WAITING", "SERVING", "CALLED"].includes(ticket.status)
-                    ? `
-                                <button
-                                    data-action="complete"
-                                    data-id="${escapeHTML(ticket.id)}"
-                                >
-                                    Complete
-                                </button>
-                            `
-                    : ""
-                }
+                        ${["WAITING", "SERVING", "CALLED"].includes(ticket.status) ? `
+                            <button data-action="complete" data-id="${escapeHTML(ticket.id)}">Complete</button>
+                        ` : ""}
                     </div>
                 </div>
             `;
@@ -878,8 +1177,6 @@ async function loadQueue() {
     }
 }
 
-// OPEN / PAUSE / CLOSE QUEUE
-
 document.querySelectorAll("[data-queue-action]").forEach(button => {
     button.addEventListener("click", async () => {
         if (!currentBusinessId) {
@@ -889,9 +1186,7 @@ document.querySelectorAll("[data-queue-action]").forEach(button => {
 
         const action = button.dataset.queueAction;
 
-        if (!confirm(`Are you sure you want to ${action} the queue?`)) {
-            return;
-        }
+        if (!confirm(`Are you sure you want to ${action} the queue?`)) return;
 
         try {
             await patch(
@@ -899,7 +1194,6 @@ document.querySelectorAll("[data-queue-action]").forEach(button => {
             );
 
             showToast(`Queue ${action} successful.`);
-
             await loadQueue();
 
         } catch (error) {
@@ -908,9 +1202,7 @@ document.querySelectorAll("[data-queue-action]").forEach(button => {
     });
 });
 
-// CALL NEXT CUSTOMER
-
-document.getElementById("callNextButton").addEventListener(
+document.getElementById("callNextButton")?.addEventListener(
     "click",
     async () => {
         if (!currentBusinessId) return;
@@ -935,9 +1227,7 @@ document.getElementById("callNextButton").addEventListener(
     }
 );
 
-// ADD WALK-IN CUSTOMER
-
-document.getElementById("walkinForm").addEventListener(
+document.getElementById("walkinForm")?.addEventListener(
     "submit",
     async event => {
         event.preventDefault();
@@ -951,7 +1241,7 @@ document.getElementById("walkinForm").addEventListener(
             const data = await post(
                 `/queues/${encodeURIComponent(currentBusinessId)}/walk-in`,
                 {
-                    customerName: formData.get("customerName").trim()
+                    customerName: String(formData.get("customerName") || "").trim()
                 }
             );
 
@@ -963,7 +1253,6 @@ document.getElementById("walkinForm").addEventListener(
             );
 
             form.reset();
-
             await loadQueue();
 
         } catch (error) {
@@ -972,9 +1261,7 @@ document.getElementById("walkinForm").addEventListener(
     }
 );
 
-// COMPLETE / SKIP TICKET
-
-document.getElementById("queueList").addEventListener(
+document.getElementById("queueList")?.addEventListener(
     "click",
     async event => {
         const button = event.target.closest("[data-action]");
@@ -990,11 +1277,306 @@ document.getElementById("queueList").addEventListener(
             );
 
             showToast(`Ticket ${action} successful.`);
-
             await loadQueue();
 
         } catch (error) {
             showToast(error.message);
+        }
+    }
+);
+
+document.getElementById("refreshQueue")?.addEventListener(
+    "click",
+    loadQueue
+);
+
+// ========================================
+// OWNER SERVICE MANAGEMENT
+// ========================================
+
+function renderOwnerServices(services = []) {
+    const container = document.getElementById("ownerServices");
+
+    if (!container) return;
+
+    if (!services.length) {
+        container.innerHTML = "<p class='muted'>No services added yet.</p>";
+        return;
+    }
+
+    container.innerHTML = services.map(service => `
+        <article class="service-item">
+            <div>
+                <strong>${escapeHTML(service.name)}</strong>
+                <p>${formatMoney(service.price)} · ${escapeHTML(service.durationMinutes)} minutes</p>
+                <p>${escapeHTML(service.description || "")}</p>
+                <p>${service.isActive === false ? "Inactive" : "Active"}</p>
+            </div>
+
+            <div class="service-item-actions">
+                <button
+                    type="button"
+                    data-service-edit="${escapeHTML(service.id)}"
+                >
+                    Edit
+                </button>
+
+                <button
+                    type="button"
+                    data-service-toggle="${escapeHTML(service.id)}"
+                    data-active="${service.isActive === false ? "false" : "true"}"
+                >
+                    ${service.isActive === false ? "Activate" : "Deactivate"}
+                </button>
+            </div>
+        </article>
+    `).join("");
+}
+
+function resetServiceForm() {
+    const form = document.getElementById("serviceForm");
+
+    form?.reset();
+
+    if (form?.elements.serviceId) {
+        form.elements.serviceId.value = "";
+    }
+
+    document.getElementById("saveServiceButton").textContent = "Add service";
+    document.getElementById("cancelServiceEdit").classList.add("hidden");
+    showMessage("serviceMessage", "");
+}
+
+document.getElementById("serviceForm")?.addEventListener(
+    "submit",
+    async event => {
+        event.preventDefault();
+
+        if (!currentBusinessId) {
+            showToast("Select a business first.");
+            return;
+        }
+
+        const form = event.target;
+        const formData = new FormData(form);
+        const serviceId = String(formData.get("serviceId") || "").trim();
+
+        const body = {
+            name: String(formData.get("name") || "").trim(),
+            price: Number(formData.get("price")),
+            durationMinutes: Number(formData.get("durationMinutes")),
+            description: String(formData.get("description") || "").trim()
+        };
+
+        if (
+            !body.name ||
+            !Number.isFinite(body.price) ||
+            body.price < 0 ||
+            !Number.isInteger(body.durationMinutes) ||
+            body.durationMinutes <= 0
+        ) {
+            showMessage("serviceMessage", "Enter a valid name, price and duration.");
+            return;
+        }
+
+        try {
+            showMessage("serviceMessage", "Saving service...", true);
+
+            if (serviceId) {
+                await patch(
+                    `/businesses/${encodeURIComponent(currentBusinessId)}/services/${encodeURIComponent(serviceId)}`,
+                    body
+                );
+
+                showToast("Service updated successfully.");
+            } else {
+                await post(
+                    `/businesses/${encodeURIComponent(currentBusinessId)}/services`,
+                    body
+                );
+
+                showToast("Service added successfully.");
+            }
+
+            resetServiceForm();
+            await loadOwnerBusinessDetails();
+
+        } catch (error) {
+            showMessage("serviceMessage", error.message);
+        }
+    }
+);
+
+document.getElementById("ownerServices")?.addEventListener(
+    "click",
+    async event => {
+        const editButton = event.target.closest("[data-service-edit]");
+        const toggleButton = event.target.closest("[data-service-toggle]");
+
+        if (editButton) {
+            const service = (currentBusiness?.services || []).find(
+                item => item.id === editButton.dataset.serviceEdit
+            );
+
+            if (!service) {
+                showToast("Service details not found. Refresh and try again.");
+                return;
+            }
+
+            const form = document.getElementById("serviceForm");
+
+            form.elements.serviceId.value = service.id;
+            form.elements.name.value = service.name || "";
+            form.elements.price.value = service.price ?? "";
+            form.elements.durationMinutes.value = service.durationMinutes ?? "";
+            form.elements.description.value = service.description || "";
+
+            document.getElementById("saveServiceButton").textContent = "Update service";
+            document.getElementById("cancelServiceEdit").classList.remove("hidden");
+
+            form.scrollIntoView({ behavior: "smooth", block: "center" });
+            return;
+        }
+
+        if (toggleButton) {
+            const serviceId = toggleButton.dataset.serviceToggle;
+            const isActive = toggleButton.dataset.active === "true";
+
+            try {
+                if (isActive) {
+                    await deleteRequest(
+                        `/businesses/${encodeURIComponent(currentBusinessId)}/services/${encodeURIComponent(serviceId)}`
+                    );
+                } else {
+                    await patch(
+                        `/businesses/${encodeURIComponent(currentBusinessId)}/services/${encodeURIComponent(serviceId)}`,
+                        { isActive: true }
+                    );
+                }
+
+                showToast(isActive ? "Service deactivated." : "Service activated.");
+                await loadOwnerBusinessDetails();
+
+            } catch (error) {
+                showToast(error.message);
+            }
+        }
+    }
+);
+
+document.getElementById("cancelServiceEdit")?.addEventListener(
+    "click",
+    resetServiceForm
+);
+
+// ========================================
+// OWNER BUSINESS HOURS
+// ========================================
+
+function renderBusinessHours(existingHours = []) {
+    const container = document.getElementById("businessHoursEditor");
+
+    if (!container) return;
+
+    container.innerHTML = DAYS.map(day => {
+        const entry = existingHours.find(item => item.dayOfWeek === day);
+
+        const isClosed = entry?.isClosed ?? false;
+        const openTime = entry?.openTime || "09:00";
+        const closeTime = entry?.closeTime || "18:00";
+
+        return `
+            <div class="hours-row" data-day="${day}">
+                <strong>${day.charAt(0) + day.slice(1).toLowerCase()}</strong>
+
+                <input
+                    type="time"
+                    data-open-time
+                    value="${escapeHTML(openTime)}"
+                    ${isClosed ? "disabled" : ""}
+                >
+
+                <input
+                    type="time"
+                    data-close-time
+                    value="${escapeHTML(closeTime)}"
+                    ${isClosed ? "disabled" : ""}
+                >
+
+                <label>
+                    <input
+                        type="checkbox"
+                        data-closed
+                        ${isClosed ? "checked" : ""}
+                    >
+                    Closed
+                </label>
+            </div>
+        `;
+    }).join("");
+}
+
+document.getElementById("businessHoursEditor")?.addEventListener(
+    "change",
+    event => {
+        if (!event.target.matches("[data-closed]")) return;
+
+        const row = event.target.closest(".hours-row");
+        const closed = event.target.checked;
+
+        row.querySelector("[data-open-time]").disabled = closed;
+        row.querySelector("[data-close-time]").disabled = closed;
+    }
+);
+
+document.getElementById("hoursForm")?.addEventListener(
+    "submit",
+    async event => {
+        event.preventDefault();
+
+        if (!currentBusinessId) return;
+
+        const rows = [...document.querySelectorAll(".hours-row")];
+
+        const businessHours = rows.map(row => {
+            const isClosed = row.querySelector("[data-closed]").checked;
+
+            return {
+                dayOfWeek: row.dataset.day,
+                openTime: row.querySelector("[data-open-time]").value,
+                closeTime: row.querySelector("[data-close-time]").value,
+                isClosed
+            };
+        });
+
+        for (const day of businessHours) {
+            if (
+                !day.isClosed &&
+                (!day.openTime || !day.closeTime || day.openTime >= day.closeTime)
+            ) {
+                showMessage(
+                    "hoursMessage",
+                    `Check the opening and closing times for ${day.day.toLowerCase()}.`
+                );
+                return;
+            }
+        }
+
+        try {
+            showMessage("hoursMessage", "Saving operating hours...", true);
+
+            await patch(
+                `/businesses/${encodeURIComponent(currentBusinessId)}`,
+                { businessHours }
+            );
+
+            showMessage("hoursMessage", "Operating hours saved successfully.", true);
+            showToast("Business hours updated.");
+
+            await loadOwnerBusinessDetails();
+
+        } catch (error) {
+            showMessage("hoursMessage", error.message);
         }
     }
 );
@@ -1007,7 +1589,11 @@ function startQueueRefresh() {
     stopQueueRefresh();
 
     refreshInterval = setInterval(() => {
-        loadQueue();
+        if (
+            document.getElementById("manageQueuePage")?.classList.contains("active")
+        ) {
+            loadQueue();
+        }
     }, 5000);
 }
 
@@ -1015,8 +1601,65 @@ function startCustomerRefresh() {
     stopQueueRefresh();
 
     refreshInterval = setInterval(() => {
-        loadMyTickets();
+        if (
+            document.getElementById("customerDashboardPage")?.classList.contains("active")
+        ) {
+            loadMyTickets();
+        }
     }, 10000);
+}
+
+// ========================================
+// SOCKET.IO
+// ========================================
+
+function initializeSocket() {
+    if (typeof io === "undefined") {
+        console.warn("Socket.IO client was not loaded.");
+        return;
+    }
+
+    if (socket) return;
+
+    socket = io(SOCKET_URL, {
+        transports: ["websocket", "polling"]
+    });
+
+    socket.on("connect", () => {
+        console.log("Connected to NoLine live updates.");
+        joinSocketBusinessRoom();
+    });
+
+    socket.on("connect_error", error => {
+        console.warn("Socket connection error:", error.message);
+    });
+
+    socket.on("queue-updated", () => {
+        if (
+            document.getElementById("manageQueuePage")?.classList.contains("active")
+        ) {
+            loadQueue();
+        }
+
+        if (
+            document.getElementById("customerDashboardPage")?.classList.contains("active")
+        ) {
+            loadMyTickets();
+        }
+
+        if (
+            document.getElementById("businessDetailsPage")?.classList.contains("active") &&
+            currentDetailBusinessId
+        ) {
+            openBusinessDetails(currentDetailBusinessId);
+        }
+    });
+}
+
+function joinSocketBusinessRoom() {
+    if (!socket || !socket.connected || !currentBusinessId) return;
+
+    socket.emit("join-business-room", currentBusinessId);
 }
 
 // ========================================
@@ -1024,6 +1667,9 @@ function startCustomerRefresh() {
 // ========================================
 
 document.addEventListener("DOMContentLoaded", () => {
+    updateNavigation();
+    initializeSocket();
+
     const user = getUser();
 
     if (!getToken() || !user) {
@@ -1031,33 +1677,11 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
     }
 
-    // FIXED: Correct owner role
     if (user.role === "BUSINESS_OWNER") {
         showPage("owner-dashboard");
     } else if (user.role === "CUSTOMER") {
         showPage("customer-dashboard");
     } else {
         showPage("home");
-    }
-
-    // Socket connection for live queue notifications.
-    if (typeof io !== "undefined") {
-        socket = io("https://noline-backend.onrender.com");
-
-        socket.on("connect", () => {
-            if (currentBusinessId) {
-                socket.emit("join-business-room", currentBusinessId);
-            }
-        });
-
-        socket.on("queue-updated", () => {
-            if (document.getElementById("manageQueuePage").classList.contains("active")) {
-                loadQueue();
-            }
-
-            if (document.getElementById("customerDashboardPage").classList.contains("active")) {
-                loadMyTickets();
-            }
-        });
     }
 });
