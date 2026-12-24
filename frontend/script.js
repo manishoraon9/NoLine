@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:6001/api";
+const API_URL = "https://noline-backend.onrender.com/api";
 
 let currentBusinessId = null;
 let refreshInterval = null;
@@ -1046,7 +1046,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // Socket connection for live queue notifications.
     if (typeof io !== "undefined") {
-        socket = io("http://localhost:6001");
+        socket = io("https://noline-backend.onrender.com");
 
         socket.on("connect", () => {
             if (currentBusinessId) {
@@ -1054,7 +1054,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
 
-        socket.on("queue:updated", () => {
+        socket.on("queue-updated", () => {
             if (document.getElementById("manageQueuePage").classList.contains("active")) {
                 loadQueue();
             }
